@@ -325,6 +325,10 @@ Testing allocating and multiplying matrices.
 
 [Matmul](matmul)
 
+Run the Python matrix multiplication example with its default 100×100 matrices:
+
+[![Run now](https://env.now/badges/run-now.svg)](https://env.now/bash+python/gh/kostya/benchmarks?entrypoint=matmul/matmul.py)
+
 |                Language |                  Time, s |                                        Memory, MiB |                  Energy, J |
 | :---------------------- | -----------------------: | -------------------------------------------------: | -------------------------: |
 |         D/ldc2 (lubeck) |   0.044<sub>±0.000</sub> |     8.66<sub>±01.14</sub> + 56.39<sub>±01.13</sub> |      4.35<sub>±00.05</sub> |
