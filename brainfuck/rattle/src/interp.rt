@@ -4,7 +4,8 @@
 //! overflow checked at run time. The tape's position is always inside it: this
 //! is the invariant of `Tape`, which each method is proved to keep. A program
 //! that moves left of the first cell gets an error, and cells wrap around, as
-//! in Rust's release builds.
+//! in Rust's release builds. `specs/Lib.antt` says what a program means, and
+//! `proofs/Examples.antt` runs the program that `main.rs` checks through it.
 
 use std::io::{self, Write};
 

@@ -22,3 +22,13 @@ t8 : decode (bytes "d2=a") ≡ None
 t8 = refl
 t9 : decode (bytes "d28=d28=") ≡ None
 t9 = refl
+
+-- Padding leaves bits over, and they must be zero: each byte string has one text.
+t10 : decode (bytes "QQ==") ≡ Some (bytes "A")
+t10 = refl
+t11 : decode (bytes "QR==") ≡ None
+t11 = refl
+t12 : decode (bytes "QUI=") ≡ Some (bytes "AB")
+t12 = refl
+t13 : decode (bytes "QUJ=") ≡ None
+t13 = refl

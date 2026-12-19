@@ -1,0 +1,9 @@
+-- The program that `main.rs` checks at start, run by the spec.
+
+from RattleGenerated.Prelude use ◌≡◌, refl
+from text.TextBytes use bytes
+from Rattle.brainfuck.specs use done, parse, run
+
+hello : run 10000 (parse (bytes "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."))
+    ≡ done (bytes "Hello World!\n")
+hello = refl

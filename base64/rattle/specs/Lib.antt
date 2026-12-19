@@ -4,9 +4,8 @@
 -- them. These definitions say nothing of speed: `src/codec.rt` is checked
 -- against them.
 
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, ltb, not, true, ℕ,
+    Bool, List, None, Option, Some, [], cond, eqb, ltb, not, ℕ,
     ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ⊤
 from native.List use get_or
 from text.TextBytes use bytes
@@ -54,14 +53,18 @@ group a b c d =
     (Some [ sextet a * 4 + sextet b / 16, sextet b % 16 * 16 + sextet c / 4, sextet c % 4 * 64 + sextet d ])
     None
 
--- The last four characters, which may end in one or two `=`.
+-- The last four characters, which may end in one or two `=`. The bits that
+-- padding leaves over must be zero, as RFC 4648 §3.5 lets a decoder ask, so
+-- that each byte string has one text: `proofs/Canonical.antt`.
 abbrev pub last : ℕ → ℕ → ℕ → ℕ → Option (List ℕ)
 last a b c d =
   cond (valid a && valid b)
     (cond (eqb d pad)
       (cond (eqb c pad)
-        (Some [ sextet a * 4 + sextet b / 16 ])
-        (cond (valid c)
+        (cond (eqb (sextet b % 16) 0)
+          (Some [ sextet a * 4 + sextet b / 16 ])
+          None)
+        (cond (valid c && eqb (sextet c % 4) 0)
           (Some [ sextet a * 4 + sextet b / 16, sextet b % 16 * 16 + sextet c / 4 ])
           None))
       (group a b c d))

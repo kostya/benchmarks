@@ -1,0 +1,11 @@
+-- How long the text is: four characters for every three bytes or part of three.
+
+from RattleGenerated.Prelude use List, [], length, ℕ, refl, ◌*◌, ◌+◌, ◌/◌, ◌∷◌, ◌≡◌
+from native.List use length-append
+from Rattle.base64.specs use encode
+
+pub length-encode : (xs : List ℕ) → length (encode xs) ≡ (length xs + 2) / 3 * 4
+length-encode [] = refl
+length-encode (a ∷ []) = refl
+length-encode (a ∷ b ∷ []) = refl
+length-encode (a ∷ b ∷ c ∷ rest) = grind (length-append, length-encode rest)

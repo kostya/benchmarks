@@ -1,0 +1,40 @@
+-- The shapes of the matrices, and the product as a table of dot products:
+-- the entry at `i` and `j` is row `i` of `a` times column `j` of `b`.
+
+from RattleGenerated.Prelude use List, [], length, ℕ, ◌*◌, ◌/◌, ◌<◌, ◌≤◌, ◌≡◌
+from RattleIeee.Float use Float
+from native.List use get_or, get_or-map_of_lt, length-map
+from std.Path use ◌∙◌
+from Rattle.matmul.proofs.Lists use get_or-table, length-table, map-table
+from Rattle.matmul.specs use Shaped, calc, column, dot, float_zero, generated, get_row, one, product, table, two
+
+pub shaped-generated : (n : ℕ) (seed : Float) → Shaped (generated n seed) n n
+shaped-generated n seed =
+  ( length-table n _
+  , λ i lt. rw (get_or-table n (λ i'. table n (λ j. _)) [] i lt) (length-table n _) )
+
+pub shaped-product : (a b : List (List Float)) (m n p : ℕ) → Shaped a m n → Shaped (product a b p) m p
+shaped-product a b m n p h =
+  ( length-map a _ ∙ h.0
+  , λ i lt. rw (get_or-map_of_lt a [] [] i _ (omega h.0)) (length-table p _) )
+
+pub shaped-column : (b : List (List Float)) (j : ℕ) → length (column j b) ≡ length b
+shaped-column b j = length-map b _
+
+-- What `mat_mul`'s loops build, row by row.
+pub product-table : (a b : List (List Float)) (p : ℕ)
+    → product a b p ≡ table (length a) (λ i. table p (λ j. dot (get_row a i) (column j b)))
+product-table a b p = map-table _ a []
+
+-- One entry of the product, which is what the benchmark prints.
+pub product-entry : (a b : List (List Float)) (p i j : ℕ) → i < length a → j < p
+    → get_or (get_or (product a b p) i []) j float_zero ≡ dot (get_row a i) (column j b)
+product-entry a b p i j li lj =
+  rw (get_or-map_of_lt a [] [] i _ li) (get_or-table p _ float_zero j lj)
+
+-- What the benchmark prints: one row of the first matrix times one column of the second.
+pub calc-dot : (n : ℕ) → 2 ≤ n
+    → calc n ≡ dot (get_row (generated (n / 2 * 2) one) (n / 2)) (column (n / 2) (generated (n / 2 * 2) two))
+calc-dot n h =
+  product-entry (generated (n / 2 * 2) one) (generated (n / 2 * 2) two) (n / 2 * 2) (n / 2) (n / 2)
+    (rw (shaped-generated (n / 2 * 2) one).0 (omega h)) (omega h)

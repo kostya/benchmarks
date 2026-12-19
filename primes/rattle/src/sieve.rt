@@ -1,13 +1,16 @@
 //! The sieve of Atkin, in plain Rattle.
 //!
-//! `sieve` is total: it never panics and always ends. No index or overflow is
-//! checked at run time, since each is proved, and `primes` is proved to list
-//! its numbers in strictly increasing order.
+//! Both functions are total: they never panic and always end. No index or
+//! overflow is checked at run time, since each is proved. Each gives exactly
+//! what `specs/Lib.antt` says, which `proofs/Examples.antt` checks against
+//! trial division below 1000, and `primes` lists its numbers in strictly
+//! increasing order (`proofs/Ascending.antt`).
 
 #[total]
 pub fn sieve(limit: usize) -> Vec<bool>
     requires { limit < 2 ^ 32 }
-    ensures { length result ≡ limit + 1 }
+    ensures { result ≡ specs.sieve limit }
+    ensures size { length result ≡ limit + 1 }
 {
     let mut prime = vec![false; limit + 1];
     let mut x = 1;
@@ -50,7 +53,8 @@ pub fn sieve(limit: usize) -> Vec<bool>
 /// 2, 3, and each number from 5 on that `prime` marks.
 #[total]
 pub fn primes(prime: &[bool]) -> Vec<usize>
-    ensures { specs.Ascending result }
+    ensures { result ≡ specs.primes prime.now }
+    ensures ascending { specs.Ascending result }
 {
     let mut result = Vec::new();
     result.push(2);

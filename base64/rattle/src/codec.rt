@@ -2,8 +2,10 @@
 //!
 //! Both functions are total: they never panic, always end, and check no index
 //! or overflow at run time, since each is proved. Their results are exactly
-//! those of `specs.encode` and `specs.decode`, and `proofs/RoundTrip.antt`
-//! proves that decoding what `encode` gives returns the input.
+//! those of `specs.encode` and `specs.decode`. Of those, the proofs show:
+//! decoding what `encode` gives returns the input (`proofs/RoundTrip.antt`),
+//! `decode` accepts only what `encode` gives (`proofs/Canonical.antt`), and
+//! the text is 4 characters for every 3 bytes or part of 3 (`proofs/Length.antt`).
 
 const CHARS: [u8; 64] = *b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -97,12 +99,17 @@ pub fn decode(text: &[u8]) -> Option<Vec<u8>>
         return None;
     }
     out.push(a * 4 + b / 16);
+    // The bits that padding leaves over must be zero, so that each byte
+    // string has one text.
     if text[i + 3] == b'=' {
         if text[i + 2] == b'=' {
+            if b % 16 != 0 {
+                return None;
+            }
             return Some(out);
         }
         let c = DECODE[text[i + 2] as usize];
-        if c == INVALID {
+        if c == INVALID || c % 4 != 0 {
             return None;
         }
         out.push(b % 16 * 16 + c / 4);

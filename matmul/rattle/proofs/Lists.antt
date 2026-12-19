@@ -1,7 +1,7 @@
 -- Facts about `table` and `dot` that the loops' proofs use.
 
 from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use List, [], length, take, ℕ, refl, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use List, [], length, take, ℕ, refl, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌
 from RattleIeee.Arithmetic use add, mul
 from RattleIeee.Float use Float, binary64
 from native.List use

@@ -1,0 +1,88 @@
+-- What a brainfuck program means, as `src/interp.rt` runs it.
+--
+-- Cells are 32-bit and wrap around; a cell is kept as its two's complement,
+-- a number below 2 ^ 32. A loop runs while its cell is above zero as a
+-- signed number. The tape starts with one cell and grows to the right; a
+-- move left of the first cell stops the program with an error. Printing
+-- writes the low byte of the cell.
+--
+-- These definitions run for a number of steps given to them, so that they
+-- are total: `Outcome.stuck` says that the steps ran out.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, length, ltb, ℕ, ◌&&◌, ◌%◌, ◌++◌, ◌+◌, ◌-◌, ◌^◌, ◌∷◌
+
+-- An op, and a list of ops: `Ops` is `List Ins` written out, since a type
+-- can't stand inside `List` in its own definition.
+mutual
+  pub data Ins : Type 0 where
+    dec : Ins
+    inc : Ins
+    prev : Ins
+    next : Ins
+    print : Ins
+    loop : Ops → Ins
+
+  pub data Ops : Type 0 where
+    halt : Ops
+    seq : Ins → Ops → Ops
+
+abbrev pub append : Ops → Ops → Ops
+append halt ys = ys
+append (seq x xs) ys = seq x (append xs ys)
+
+-- The ops up to the `]` that closes them, or to the end, and the text after
+-- that `]`. Each step takes one character, so `length code` steps are enough.
+abbrev pub parse_from : ℕ → List ℕ → Ops × List ℕ
+parse_from zero code = (halt, code)
+parse_from (suc f) [] = (halt, [])
+parse_from (suc f) (c ∷ rest) =
+  cond (eqb c 93) (halt, rest)
+  (cond (eqb c 91)
+    (let inner = parse_from f rest in
+     let after = parse_from f inner.1 in
+     (seq (loop inner.0) after.0, after.1))
+  (let tail = parse_from f rest in
+   cond (eqb c 45) (seq dec tail.0, tail.1)
+   (cond (eqb c 43) (seq inc tail.0, tail.1)
+   (cond (eqb c 60) (seq prev tail.0, tail.1)
+   (cond (eqb c 62) (seq next tail.0, tail.1)
+   (cond (eqb c 46) (seq print tail.0, tail.1)
+   tail))))))
+
+abbrev pub parse : List ℕ → Ops
+parse code = (parse_from (length code) code).0
+
+abbrev pub word : ℕ
+word = 2 ^ 32
+
+-- Whether a cell is above zero as a signed number.
+abbrev pub positive : ℕ → Bool
+positive c = ltb 0 c && ltb c (2 ^ 31)
+
+-- How a run ends: with what it printed.
+pub data Outcome : Type 0 where
+  done : List ℕ → Outcome
+  underflow : List ℕ → Outcome
+  stuck : Outcome
+
+-- Runs `program` for at most `fuel` steps. The tape is the cells left of the
+-- head, nearest first; the cell under it; and those right of it. `out` is
+-- what has been printed.
+abbrev pub exec : ℕ → Ops → List ℕ → ℕ → List ℕ → List ℕ → Outcome
+exec zero _ _ _ _ _ = stuck
+exec (suc f) halt ls c rs out = done out
+exec (suc f) (seq dec rest) ls c rs out = exec f rest ls ((c + word - 1) % word) rs out
+exec (suc f) (seq inc rest) ls c rs out = exec f rest ls ((c + 1) % word) rs out
+exec (suc f) (seq prev rest) [] c rs out = underflow out
+exec (suc f) (seq prev rest) (l ∷ ls) c rs out = exec f rest ls l (c ∷ rs) out
+exec (suc f) (seq next rest) ls c [] out = exec f rest (c ∷ ls) 0 [] out
+exec (suc f) (seq next rest) ls c (r ∷ rs) out = exec f rest (c ∷ ls) r rs out
+exec (suc f) (seq print rest) ls c rs out = exec f rest ls c rs (out ++ [ c % 256 ])
+exec (suc f) (seq (loop body) rest) ls c rs out =
+  cond (positive c) (exec f (append body (seq (loop body) rest)) ls c rs out) (exec f rest ls c rs out)
+
+-- What the program prints from an empty tape, given `fuel` steps.
+abbrev pub run : ℕ → Ops → Outcome
+run fuel program = exec fuel program [] 0 [] []
