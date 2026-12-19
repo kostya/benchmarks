@@ -8,6 +8,8 @@ VALAC_FLAGS := --disable-assert -X -O3 -X -march=native -X -flto -X -Wa,-mbranch
 V_FLAGS := -prod -no-bounds-checking -prealloc -cflags "-Wno-error=implicit-function-declaration $(COMMON_FLAGS)"
 V_VSL_CBLAS_FLAGS := $(V_FLAGS) -d cblas
 ZIG_FLAGS := -O ReleaseFast
+RATTLE_HOME ?= /root/bin/rattle/rattle
+RATTLE_BAZEL_FLAGS := --noshow_progress --override_module=rattle=$(RATTLE_HOME) --disk_cache=$(HOME)/.cache/rattle-bazel
 
 C3_BUILD =	c3c compile -O5 --safe=no -o $@ $^
 CLANG_BUILD =		clang $(CLANG_FLAGS) -std=c23 -o $@ $^ $(LIBNOTIFY_FLAGS)
@@ -42,6 +44,12 @@ IDRIS_BUILD =		idris2 -p network $^ --output-dir $(@D) -o $(@F)
 
 define OCAML_BUILD =
 cp $^ target && cd target && ocamlopt -O3 -unsafe -I +unix unix.cmxa $^ -o $(@F)
+endef
+
+# A Rattle crate lives in `rattle/`, and its build proves it: Bazel stops if a proof fails.
+define RATTLE_BUILD =
+cd rattle && bazel build $(RATTLE_BAZEL_FLAGS) //:$(RATTLE_BINARY)
+cp -f rattle/bazel-bin/$(RATTLE_BINARY) $@
 endef
 
 define CARGO_BUILD =

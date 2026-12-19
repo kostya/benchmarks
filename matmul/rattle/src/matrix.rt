@@ -1,0 +1,94 @@
+//! Generating and multiplying matrices of floats.
+//!
+//! Each function is total and checks no index at run time. Each is proved to
+//! give exactly what `specs/Lib.antt` describes, down to the rounding of each
+//! operation. A `MaybeNan<f64>` is a float that may be a NaN, as Rust's `f64`.
+
+use core::num::MaybeNan;
+
+pub type Float = MaybeNan<f64>;
+pub type Matrix = Vec<Vec<Float>>;
+
+ghost { from Rattle.matmul.specs use Shaped, calc, generated, product };
+
+#[total]
+pub fn mat_gen(n: usize, seed: Float) -> Matrix
+    ensures { result ≡ generated n seed }
+{
+    let size = MaybeNan::new(n as f64);
+    let tmp = seed / size / size;
+    let mut m = Vec::with_capacity(n);
+    for i in 0..n {
+        let x = MaybeNan::new(i as f64);
+        let mut row = Vec::with_capacity(n);
+        for j in 0..n {
+            let y = MaybeNan::new(j as f64);
+            row.push(tmp * (x - y) * (x + y));
+        }
+        m.push(row);
+    }
+    m
+}
+
+/// `b`'s columns, as rows.
+#[total]
+fn transpose(b: &[Vec<Float>], n: usize, p: usize) -> Matrix
+    requires { Shaped b.now n p }
+    ensures { specs.Shaped result p n }
+    ensures columns { (j : ℕ) → j < p → specs.get_row result j ≡ specs.column j b.now }
+{
+    let mut b2 = Vec::with_capacity(p);
+    for j in 0..p {
+        let mut column = Vec::with_capacity(n);
+        for i in 0..n {
+            column.push(b[i][j]);
+        }
+        b2.push(column);
+    }
+    b2
+}
+
+#[total]
+fn dot(row: &[Float], column: &[Float]) -> Float
+    requires { length row.now ≡ length column.now }
+    ensures { result ≡ specs.dot row.now column.now }
+{
+    let mut acc = MaybeNan::new(0.0);
+    for k in 0..row.len() {
+        acc = acc + row[k] * column[k];
+    }
+    acc
+}
+
+/// `a` has `m` rows of `n` entries, and `b` has `n` rows of `p`.
+#[total]
+pub fn mat_mul(a: &[Vec<Float>], b: &[Vec<Float>], m: usize, n: usize, p: usize) -> Matrix
+    requires { Shaped a.now m n × Shaped b.now n p }
+    ensures { result ≡ product a.now b.now p }
+{
+    let b2 = transpose(b, n, p);
+    let mut c = Vec::with_capacity(m);
+    for i in 0..m {
+        let mut row = Vec::with_capacity(p);
+        for j in 0..p {
+            row.push(dot(&a[i], &b2[j]));
+        }
+        c.push(row);
+    }
+    c
+}
+
+/// The middle entry of the product of two matrices of an even size near `n`.
+#[total]
+pub fn calc(n: usize) -> Float
+    ensures { result ≡ calc n }
+{
+    let size = n / 2 * 2;
+    let a = mat_gen(size, MaybeNan::new(1.0));
+    let b = mat_gen(size, MaybeNan::new(2.0));
+    let c = mat_mul(&a, &b, size, size, size);
+    if size == 0 {
+        return MaybeNan::new(0.0);
+    }
+    c[size / 2][size / 2]
+}

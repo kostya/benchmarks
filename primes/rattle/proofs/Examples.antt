@@ -1,0 +1,42 @@
+-- The sieve, run by the spec, against primality by trial division.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, [], cond, eqb, false, ltb, true, ℕ, refl, ◌%◌, ◌&&◌, ◌*◌, ◌∷◌, ◌≡◌
+from native.List use get_or, replicate
+from Rattle.primes.specs use primes, sieve
+
+-- Whether no `d` with `2 ≤ d < k` divides `n`, for `f` of them.
+no_divisor_below : ℕ → ℕ → ℕ → Bool
+no_divisor_below zero _ _ = true
+no_divisor_below (suc f) n d = cond (ltb n (d * d)) true (not_divides n d && no_divisor_below f n (suc d))
+  where
+    not_divides : ℕ → ℕ → Bool
+    not_divides n d = cond (eqb (n % d) 0) false true
+
+is_prime : ℕ → Bool
+is_prime n = ltb 1 n && no_divisor_below n n 2
+
+-- Whether `marks` says the truth of each number from `p` below `limit`.
+agrees : ℕ → List Bool → ℕ → ℕ → Bool
+agrees zero _ _ _ = true
+agrees (suc f) marks limit p = cond (ltb p limit) (eqb_bool (get_or marks p false) (is_prime p) && agrees f marks limit (suc p)) true
+  where
+    eqb_bool : Bool → Bool → Bool
+    eqb_bool a b = cond a b (cond b false true)
+
+-- Below its limit, the sieve marks exactly the primes from 5 on.
+sieve-1000 : agrees 1000 (sieve 1000) 1000 5 ≡ true
+unfolding agrees is_prime no_divisor_below replicate
+sieve-1000 = refl
+
+primes-100 : primes (sieve 100)
+    ≡ [ 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97 ]
+unfolding replicate
+primes-100 = refl
+
+-- The sieve leaves `limit` itself as it is after the flips: 25 is marked,
+-- since only numbers below the limit are cleared. The benchmark's limit is
+-- not marked, so its output is right; the Rust original does the same.
+edge-25 : get_or (sieve 25) 25 false ≡ true
+unfolding replicate
+edge-25 = refl

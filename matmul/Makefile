@@ -36,7 +36,8 @@ executables := \
 	target/Release/net11.0/matmul \
 	target/matmul_cpp_gcc \
 	target/matmul_cpp_clang \
-	target/matmul_zig
+	target/matmul_zig \
+	target/matmul_rattle
 
 artifacts := $(executables) \
 	target/matmul.class \
@@ -170,6 +171,10 @@ target/matmul_cpp_clang: matmul.cpp | $(eigen) libnotify
 
 target/matmul_zig: matmul.zig | $(zig_fmt)
 	$(ZIG_BUILD)
+
+target/matmul_rattle: RATTLE_BINARY := matmul
+target/matmul_rattle: $(wildcard rattle/*.bazel rattle/src/* rattle/specs/* rattle/proofs/*) | target
+	$(RATTLE_BUILD)
 
 # Run
 

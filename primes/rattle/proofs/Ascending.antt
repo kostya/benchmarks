@@ -1,0 +1,21 @@
+-- The list of primes is in strictly increasing order, whatever the marks.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, [], cond, false, true, ℕ, ◌++◌, ◌<◌, ◌∷◌
+from native.List use get_or
+from Rattle.primes.specs use Ascending, marked_from, primes
+
+step : (b : Bool) (k p : ℕ) (rest : List ℕ) → k < p → Ascending (p ∷ rest) → Ascending (k ∷ rest)
+    → Ascending (k ∷ (cond b [ p ] [] ++ rest))
+step true k p rest lt hp hk = (lt, hp)
+step false k p rest lt hp hk = hk
+
+-- What comes from `p` on is above any `k` below `p`.
+above : (f : ℕ) (marks : List Bool) (k p : ℕ) → k < p → Ascending (k ∷ marked_from f marks p)
+above zero marks k p lt = tt
+above (suc f) marks k p lt =
+  step (get_or marks p false) k p (marked_from f marks (suc p)) lt
+    (above f marks p (suc p) omega) (above f marks k (suc p) omega)
+
+pub primes-ascending : (marks : List Bool) → Ascending (primes marks)
+primes-ascending marks = (omega, above _ marks 3 5 omega)

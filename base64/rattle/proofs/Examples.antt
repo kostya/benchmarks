@@ -1,0 +1,34 @@
+-- Encoding and decoding agree on these examples, by computation.
+
+from RattleGenerated.Prelude use Some, None, ◌≡◌, refl
+from text.TextBytes use bytes
+from Rattle.base64.specs use encode, decode
+
+t1 : encode (bytes "hello") ≡ bytes "aGVsbG8="
+t1 = refl
+t2 : decode (bytes "aGVsbG8=") ≡ Some (bytes "hello")
+t2 = refl
+t3 : encode (bytes "world!") ≡ bytes "d29ybGQh"
+t3 = refl
+t4 : decode (bytes "d29ybGQh") ≡ Some (bytes "world!")
+t4 = refl
+t5 : encode (bytes "wo") ≡ bytes "d28="
+t5 = refl
+t6 : decode (bytes "d28=") ≡ Some (bytes "wo")
+t6 = refl
+t7 : decode (bytes "d2*=") ≡ None
+t7 = refl
+t8 : decode (bytes "d2=a") ≡ None
+t8 = refl
+t9 : decode (bytes "d28=d28=") ≡ None
+t9 = refl
+
+-- Padding leaves bits over, and they must be zero: each byte string has one text.
+t10 : decode (bytes "QQ==") ≡ Some (bytes "A")
+t10 = refl
+t11 : decode (bytes "QR==") ≡ None
+t11 = refl
+t12 : decode (bytes "QUI=") ≡ Some (bytes "AB")
+t12 = refl
+t13 : decode (bytes "QUJ=") ≡ None
+t13 = refl

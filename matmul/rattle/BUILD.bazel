@@ -1,0 +1,8 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "matmul",
+    o3 = True,
+    whole_program = True,
+    deps = ["@rattle//library/std"],
+)

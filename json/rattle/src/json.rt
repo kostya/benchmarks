@@ -1,0 +1,275 @@
+//! A small JSON parser into a tree of values, in plain Rattle, since Rattle
+//! has no JSON library.
+//!
+//! The parser is proved never to panic, whatever its input, and checks no
+//! index, slice or overflow at run time. Its position is always inside the
+//! text: this is the invariant of `Parser`, which each method is proved to keep.
+
+use std::collections::HashMap;
+
+#[derive(Drop)]
+#[partial]
+#[never_panics]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Number(f64),
+    String(String),
+    Array(Vec<Value>),
+    Object(HashMap<String, Value>),
+}
+
+impl Value {
+    #[total]
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        match self {
+            Value::Object(map) => map.get(key),
+            _ => None,
+        }
+    }
+
+    #[total]
+    pub fn as_array(&self) -> Option<&Vec<Value>> {
+        match self {
+            Value::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    #[total]
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Value::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+}
+
+/// Where the text stopped being JSON.
+#[derive(Drop, Copy, Clone)]
+pub struct Error {
+    pub at: usize,
+}
+
+struct Parser<'a> {
+    text: &'a [u8],
+    pos: usize,
+    ghost inside: { pos ≤ length text.now },
+}
+
+#[never_panics]
+pub fn parse(text: &str) -> Result<Value, Error> {
+    let mut parser = Parser { text: text.as_bytes(), pos: 0 };
+    let value = parser.value()?;
+    parser.skip_whitespace();
+    if parser.pos != parser.text.len() {
+        return Err(parser.error());
+    }
+    Ok(value)
+}
+
+impl<'a> Parser<'a> {
+    #[total]
+    fn error(&self) -> Error {
+        Error { at: self.pos }
+    }
+
+    #[total]
+    fn peek(&self) -> Option<u8> {
+        if self.pos < self.text.len() { Some(self.text[self.pos]) } else { None }
+    }
+
+    #[total]
+    fn skip_whitespace(&mut self) {
+        'spaces: while self.pos < self.text.len() {
+            match self.text[self.pos] {
+                b' ' | b'\t' | b'\n' | b'\r' => self.pos += 1,
+                _ => return,
+            }
+        }
+    }
+
+    #[total]
+    fn expect(&mut self, byte: u8) -> Result<(), Error> {
+        if self.pos < self.text.len() && self.text[self.pos] == byte {
+            self.pos += 1;
+            Ok(())
+        } else {
+            Err(self.error())
+        }
+    }
+
+    #[total]
+    fn literal(&mut self, word: &[u8], value: Value) -> Result<Value, Error> {
+        let rest = self.text.split_at(self.pos).1;
+        if rest.starts_with(word) {
+            self.pos += word.len();
+            Ok(value)
+        } else {
+            Err(self.error())
+        }
+    }
+
+    #[never_panics]
+    fn value(&mut self) -> Result<Value, Error> {
+        self.skip_whitespace();
+        match self.peek() {
+            Some(b'{') => self.object(),
+            Some(b'[') => self.array(),
+            Some(b'"') => Ok(Value::String(self.string()?)),
+            Some(b't') => self.literal(b"true", Value::Bool(true)),
+            Some(b'f') => self.literal(b"false", Value::Bool(false)),
+            Some(b'n') => self.literal(b"null", Value::Null),
+            Some(b'-' | b'0'..=b'9') => self.number(),
+            _ => Err(self.error()),
+        }
+    }
+
+    #[never_panics]
+    fn object(&mut self) -> Result<Value, Error> {
+        self.expect(b'{')?;
+        let mut map = HashMap::new();
+        self.skip_whitespace();
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            return Ok(Value::Object(map));
+        }
+        'members: loop {
+            self.skip_whitespace();
+            let key = self.string()?;
+            self.skip_whitespace();
+            self.expect(b':')?;
+            let value = self.value()?;
+            map.insert(key, value);
+            self.skip_whitespace();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b'}') => {
+                    self.pos += 1;
+                    return Ok(Value::Object(map));
+                }
+                _ => return Err(self.error()),
+            }
+        }
+    }
+
+    #[never_panics]
+    fn array(&mut self) -> Result<Value, Error> {
+        self.expect(b'[')?;
+        let mut items = Vec::new();
+        self.skip_whitespace();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            return Ok(Value::Array(items));
+        }
+        'items: loop {
+            items.push(self.value()?);
+            self.skip_whitespace();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b']') => {
+                    self.pos += 1;
+                    return Ok(Value::Array(items));
+                }
+                _ => return Err(self.error()),
+            }
+        }
+    }
+
+    #[total]
+    fn hex4(&mut self) -> Result<u32, Error> {
+        if self.text.len() - self.pos < 4 {
+            return Err(self.error());
+        }
+        let mut code = 0;
+        'digits: for _ in 0..4 {
+            let digit = match self.text[self.pos] {
+                d @ b'0'..=b'9' => d - b'0',
+                d @ b'a'..=b'f' => d - b'a' + 10,
+                d @ b'A'..=b'F' => d - b'A' + 10,
+                _ => return Err(self.error()),
+            };
+            code = code * 16 + digit as u32;
+            self.pos += 1;
+        }
+        Ok(code)
+    }
+
+    #[never_panics]
+    fn string(&mut self) -> Result<String, Error> {
+        self.expect(b'"')?;
+        let mut out = String::new();
+        'pieces: loop {
+            let start = self.pos;
+            'plain: while self.pos < self.text.len() {
+                let byte = self.text[self.pos];
+                if byte == b'"' || byte == b'\\' || byte < 0x20 {
+                    break 'plain;
+                }
+                self.pos += 1;
+            }
+            match std::str::from_utf8(&self.text[start..self.pos]) {
+                Ok(run) => out.push_str(run),
+                Err(_) => return Err(self.error()),
+            }
+            if self.pos >= self.text.len() {
+                return Err(self.error());
+            }
+            let byte = self.text[self.pos];
+            self.pos += 1;
+            if byte == b'"' {
+                return Ok(out);
+            }
+            if byte != b'\\' || self.pos >= self.text.len() {
+                return Err(self.error());
+            }
+            let escape = self.text[self.pos];
+            self.pos += 1;
+            match escape {
+                b'"' => out.push('"'),
+                b'\\' => out.push('\\'),
+                b'/' => out.push('/'),
+                b'b' => out.push('\u{8}'),
+                b'f' => out.push('\u{c}'),
+                b'n' => out.push('\n'),
+                b'r' => out.push('\r'),
+                b't' => out.push('\t'),
+                b'u' => {
+                    let mut code = self.hex4()?;
+                    if code >= 0xD800 && code < 0xDC00 {
+                        self.expect(b'\\')?;
+                        self.expect(b'u')?;
+                        let low = self.hex4()?;
+                        if low < 0xDC00 || low >= 0xE000 {
+                            return Err(self.error());
+                        }
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                    }
+                    match char::from_u32(code) {
+                        Some(c) => out.push(c),
+                        None => return Err(self.error()),
+                    }
+                }
+                _ => return Err(self.error()),
+            }
+        }
+    }
+
+    #[never_panics]
+    fn number(&mut self) -> Result<Value, Error> {
+        let start = self.pos;
+        'digits: while self.pos < self.text.len() {
+            match self.text[self.pos] {
+                b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9' => self.pos += 1,
+                _ => break 'digits,
+            }
+        }
+        let Ok(digits) = std::str::from_utf8(&self.text[start..self.pos]) else {
+            return Err(self.error());
+        };
+        match digits.parse::<f64>() {
+            Ok(n) => Ok(Value::Number(n)),
+            Err(_) => Err(self.error()),
+        }
+    }
+}

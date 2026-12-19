@@ -1,0 +1,66 @@
+-- What the sieve computes: the sieve of Atkin as `src/sieve.rt` runs it,
+-- step for step, and the list of primes that the benchmark takes from it.
+--
+-- The loops are written with a count of steps that is always enough, so
+-- that they are total: no loop runs more than `limit` times.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, leb, length, ltb, not, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌||◌, ⊤
+from native.List use get_or, replicate, set
+
+-- Each number is less than the next.
+abbrev pub Ascending : List ℕ → Type 0
+Ascending [] = ⊤
+Ascending (_ ∷ []) = ⊤
+Ascending (a ∷ b ∷ rest) = (a < b) × Ascending (b ∷ rest)
+
+abbrev pub flip : List Bool → ℕ → List Bool
+flip s n = set s n (not (get_or s n false))
+
+-- The three flips for one `x` and `y`.
+abbrev pub toggle : ℕ → ℕ → ℕ → List Bool → List Bool
+toggle limit x y s =
+  let n1 = 4 * x * x + y * y in
+  let s1 = cond (leb n1 limit && (eqb (n1 % 12) 1 || eqb (n1 % 12) 5)) (flip s n1) s in
+  let n2 = 3 * x * x + y * y in
+  let s2 = cond (leb n2 limit && eqb (n2 % 12) 7) (flip s1 n2) s1 in
+  let n3 = 3 * x * x - y * y in
+  cond (ltb y x && leb n3 limit && eqb (n3 % 12) 11) (flip s2 n3) s2
+
+-- The loop `'ys`, from `y` on.
+abbrev pub ys : ℕ → ℕ → ℕ → ℕ → List Bool → List Bool
+ys zero _ _ _ s = s
+ys (suc f) limit x y s = cond (ltb (y * y) limit) (ys f limit x (suc y) (toggle limit x y s)) s
+
+-- The loop `'xs`, from `x` on.
+abbrev pub xs : ℕ → ℕ → ℕ → List Bool → List Bool
+xs zero _ _ s = s
+xs (suc f) limit x s = cond (ltb (x * x) limit) (xs f limit (suc x) (ys limit limit x 1 s)) s
+
+-- The loop `'is`: clears `i`, `i + step`, .. below `limit`.
+abbrev pub clear : ℕ → ℕ → ℕ → ℕ → List Bool → List Bool
+clear zero _ _ _ s = s
+clear (suc f) limit step i s = cond (ltb i limit) (clear f limit step (i + step) (set s i false)) s
+
+-- The loop `'rs`, from `r` on: clears the multiples of the squares of primes.
+abbrev pub rs : ℕ → ℕ → ℕ → List Bool → List Bool
+rs zero _ _ s = s
+rs (suc f) limit r s =
+  cond (ltb (r * r) limit)
+    (rs f limit (suc r) (cond (get_or s r false) (clear limit limit (r * r) (r * r) s) s))
+    s
+
+-- What `sieve limit` gives: whether each number up to `limit` is marked.
+abbrev pub sieve : ℕ → List Bool
+sieve limit = rs limit limit 5 (xs limit limit 1 (replicate (suc limit) false))
+
+-- The numbers from `p` on that `marks` holds, for `f` of them.
+abbrev pub marked_from : ℕ → List Bool → ℕ → List ℕ
+marked_from zero _ _ = []
+marked_from (suc f) marks p = cond (get_or marks p false) [ p ] [] ++ marked_from f marks (suc p)
+
+-- What `primes marks` gives: 2, 3, and each number from 5 on that `marks` holds.
+abbrev pub primes : List Bool → List ℕ
+primes marks = 2 ∷ 3 ∷ marked_from (length marks - 5) marks 5

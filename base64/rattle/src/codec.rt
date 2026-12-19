@@ -1,0 +1,126 @@
+//! Base64 with the standard alphabet and padding (RFC 4648, section 4).
+//!
+//! Both functions are total: they never panic, always end, and check no index
+//! or overflow at run time, since each is proved. Their results are exactly
+//! those of `specs.encode` and `specs.decode`. Of those, the proofs show:
+//! decoding what `encode` gives returns the input (`proofs/RoundTrip.antt`),
+//! `decode` accepts only what `encode` gives (`proofs/Canonical.antt`), and
+//! the text is 4 characters for every 3 bytes or part of 3 (`proofs/Length.antt`).
+
+const CHARS: [u8; 64] = *b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// What `DECODE` gives for a byte that isn't in the alphabet.
+const INVALID: u8 = 255;
+
+/// Each byte's place in `CHARS`, or `INVALID`.
+const DECODE: [u8; 256] = [
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,  62, 255, 255, 255,  63,
+     52,  53,  54,  55,  56,  57,  58,  59,  60,  61, 255, 255, 255, 255, 255, 255,
+    255,   0,   1,   2,   3,   4,   5,   6,   7,   8,   9,  10,  11,  12,  13,  14,
+     15,  16,  17,  18,  19,  20,  21,  22,  23,  24,  25, 255, 255, 255, 255, 255,
+    255,  26,  27,  28,  29,  30,  31,  32,  33,  34,  35,  36,  37,  38,  39,  40,
+     41,  42,  43,  44,  45,  46,  47,  48,  49,  50,  51, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+];
+
+#[total]
+pub fn encode(input: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.encode input.now }
+{
+    let len = input.len();
+    let mut out = Vec::with_capacity(len / 3 * 4 + 4);
+    let mut i = 0;
+    while len - i >= 3 {
+        let a = input[i] as usize;
+        let b = input[i + 1] as usize;
+        let c = input[i + 2] as usize;
+        out.push(CHARS[a / 4]);
+        out.push(CHARS[a % 4 * 16 + b / 16]);
+        out.push(CHARS[b % 16 * 4 + c / 64]);
+        out.push(CHARS[c % 64]);
+        i += 3;
+    }
+    if len - i == 1 {
+        let a = input[i] as usize;
+        out.push(CHARS[a / 4]);
+        out.push(CHARS[a % 4 * 16]);
+        out.push(b'=');
+        out.push(b'=');
+    } else if len - i == 2 {
+        let a = input[i] as usize;
+        let b = input[i + 1] as usize;
+        out.push(CHARS[a / 4]);
+        out.push(CHARS[a % 4 * 16 + b / 16]);
+        out.push(CHARS[b % 16 * 4]);
+        out.push(b'=');
+    }
+    out
+}
+
+#[total]
+pub fn decode(text: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ specs.decode text.now }
+{
+    let len = text.len();
+    if len % 4 != 0 {
+        return None;
+    }
+    if len == 0 {
+        return Some(Vec::new());
+    }
+    let mut out = Vec::with_capacity(len / 4 * 3);
+    let mut i = 0;
+    // Every group but the last has no padding.
+    while len - i > 4 {
+        let a = DECODE[text[i] as usize];
+        let b = DECODE[text[i + 1] as usize];
+        let c = DECODE[text[i + 2] as usize];
+        let d = DECODE[text[i + 3] as usize];
+        if a == INVALID || b == INVALID || c == INVALID || d == INVALID {
+            return None;
+        }
+        out.push(a * 4 + b / 16);
+        out.push(b % 16 * 16 + c / 4);
+        out.push(c % 4 * 64 + d);
+        i += 4;
+    }
+    let a = DECODE[text[i] as usize];
+    let b = DECODE[text[i + 1] as usize];
+    if a == INVALID || b == INVALID {
+        return None;
+    }
+    out.push(a * 4 + b / 16);
+    // The bits that padding leaves over must be zero, so that each byte
+    // string has one text.
+    if text[i + 3] == b'=' {
+        if text[i + 2] == b'=' {
+            if b % 16 != 0 {
+                return None;
+            }
+            return Some(out);
+        }
+        let c = DECODE[text[i + 2] as usize];
+        if c == INVALID || c % 4 != 0 {
+            return None;
+        }
+        out.push(b % 16 * 16 + c / 4);
+        return Some(out);
+    }
+    let c = DECODE[text[i + 2] as usize];
+    let d = DECODE[text[i + 3] as usize];
+    if c == INVALID || d == INVALID {
+        return None;
+    }
+    out.push(b % 16 * 16 + c / 4);
+    out.push(c % 4 * 64 + d);
+    Some(out)
+}

@@ -1,0 +1,108 @@
+-- Each byte string has one text: whatever `decode` accepts is what `encode`
+-- gives for the bytes that come out. With `round_trip`, `decode` accepts
+-- exactly the texts of `encode`, and `encode` is one to one.
+
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, true, ℕ, refl,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ⊤
+from Rattle.base64.proofs.RoundTrip use all_below, all_below-at
+from Rattle.base64.specs use char, decode, encode, group, last, pad, sextet, then, valid
+
+-- Every character that has a value is the character for it.
+chars-check : all_below 123 (λ c. cond (valid c) (eqb (char (sextet c)) c) true) ≡ true
+unfolding all_below
+chars-check = refl
+
+valid-lt : (c : ℕ) → valid c ≡ true → c < 123
+valid-lt c h = grind
+
+pub char-sextet : (c : ℕ) → valid c ≡ true → char (sextet c) ≡ c
+char-sextet c h =
+  grind (all_below-at 123 (λ e. cond (valid e) (eqb (char (sextet e)) e) true) chars-check c (valid-lt c h))
+
+pub sextet-lt : (c : ℕ) → valid c ≡ true → sextet c < 64
+sextet-lt c h = grind
+
+-- What `decode` may give for some text: nothing, or bytes whose text it is.
+abbrev Fits : Option (List ℕ) → List ℕ → Type 0
+Fits None _ = ⊤
+Fits (Some xs) t = encode xs ≡ t
+
+fits-cond : (v : Bool) (x y : Option (List ℕ)) (t : List ℕ)
+    → (v ≡ true → Fits x t) → (v ≡ false → Fits y t) → Fits (cond v x y) t
+fits-cond true x y t f g = f refl
+fits-cond false x y t f g = g refl
+
+-- The three bytes of a group give back its four characters.
+chunk : (a b c d : ℕ) → valid a ≡ true → valid b ≡ true → valid c ≡ true → valid d ≡ true
+    → (char ((sextet a * 4 + sextet b / 16) / 4) ≡ a)
+      × (char ((sextet a * 4 + sextet b / 16) % 4 * 16 + (sextet b % 16 * 16 + sextet c / 4) / 16) ≡ b)
+      × (char ((sextet b % 16 * 16 + sextet c / 4) % 16 * 4 + (sextet c % 4 * 64 + sextet d) / 64) ≡ c)
+      × (char ((sextet c % 4 * 64 + sextet d) % 64) ≡ d)
+chunk a b c d ha hb hc hd =
+  let A = sextet-lt a ha in let B = sextet-lt b hb in let C = sextet-lt c hc in let D = sextet-lt d hd in
+  let e0 : (sextet a * 4 + sextet b / 16) / 4 ≡ sextet a = omega in
+  let e1 : (sextet a * 4 + sextet b / 16) % 4 * 16 + (sextet b % 16 * 16 + sextet c / 4) / 16 ≡ sextet b = omega in
+  let e2 : (sextet b % 16 * 16 + sextet c / 4) % 16 * 4 + (sextet c % 4 * 64 + sextet d) / 64 ≡ sextet c = omega in
+  let e3 : (sextet c % 4 * 64 + sextet d) % 64 ≡ sextet d = omega in
+  (rw e0 (char-sextet a ha), rw e1 (char-sextet b hb), rw e2 (char-sextet c hc), rw e3 (char-sextet d hd))
+
+two : (a b c : ℕ) → valid a ≡ true → valid b ≡ true → valid c ≡ true → eqb (sextet c % 4) 0 ≡ true
+    → encode [ sextet a * 4 + sextet b / 16, sextet b % 16 * 16 + sextet c / 4 ] ≡ [ a, b, c, pad ]
+two a b c ha hb hc z =
+  let A = sextet-lt a ha in let B = sextet-lt b hb in let C = sextet-lt c hc in
+  grind (char-sextet a ha, char-sextet b hb, char-sextet c hc)
+
+one : (a b : ℕ) → valid a ≡ true → valid b ≡ true → eqb (sextet b % 16) 0 ≡ true
+    → encode [ sextet a * 4 + sextet b / 16 ] ≡ [ a, b, pad, pad ]
+one a b ha hb z =
+  let A = sextet-lt a ha in let B = sextet-lt b hb in
+  grind (char-sextet a ha, char-sextet b hb)
+
+fits-last : (a b c d : ℕ) → Fits (last a b c d) [ a, b, c, d ]
+fits-last a b c d =
+  fits-cond (valid a && valid b) _ None [ a, b, c, d ]
+    (λ hab.
+      fits-cond (eqb d pad) _ (group a b c d) [ a, b, c, d ]
+        (λ hd.
+          fits-cond (eqb c pad) _ _ [ a, b, c, d ]
+            (λ hc.
+              fits-cond (eqb (sextet b % 16) 0) (Some [ sextet a * 4 + sextet b / 16 ]) None [ a, b, c, d ]
+                (λ z. grind (one a b (grind hab) (grind hab) z)) (λ _. tt))
+            (λ hc.
+              fits-cond (valid c && eqb (sextet c % 4) 0)
+                (Some [ sextet a * 4 + sextet b / 16, sextet b % 16 * 16 + sextet c / 4 ]) None [ a, b, c, d ]
+                (λ z. grind (two a b c (grind hab) (grind hab) (grind z) (grind z))) (λ _. tt)))
+        (λ hd.
+          fits-cond (valid a && valid b && valid c && valid d) _ None [ a, b, c, d ]
+            (λ v. let q = chunk a b c d (grind v) (grind v) (grind v) (grind v) in grind (q.0, q.1, q.2, q.3))
+            (λ _. tt)))
+    (λ _. tt)
+
+then-none : (o : Option (List ℕ)) → then o None ≡ None
+then-none None = refl
+then-none (Some _) = refl
+
+then-cond : (v : Bool) (x ys t : List ℕ) → (v ≡ true → encode (x ++ ys) ≡ t)
+    → Fits (then (cond v (Some x) None) (Some ys)) t
+then-cond true x ys t f = f refl
+then-cond false x ys t f = tt
+
+fits-group : (a b c d : ℕ) (rest : List ℕ) (r : Option (List ℕ))
+    → Fits r rest → Fits (then (group a b c d) r) (a ∷ b ∷ c ∷ d ∷ rest)
+fits-group a b c d rest None _ = rw (then-none (group a b c d)) tt
+fits-group a b c d rest (Some ys) h =
+  then-cond (valid a && valid b && valid c && valid d) _ ys (a ∷ b ∷ c ∷ d ∷ rest)
+    (λ v. let q = chunk a b c d (grind v) (grind v) (grind v) (grind v) in cc (q.0, q.1, q.2, q.3, h))
+
+fits : (t : List ℕ) → Fits (decode t) t
+fits [] = refl
+fits (_ ∷ []) = tt
+fits (_ ∷ _ ∷ []) = tt
+fits (_ ∷ _ ∷ _ ∷ []) = tt
+fits (a ∷ b ∷ c ∷ d ∷ []) = fits-last a b c d
+fits (a ∷ b ∷ c ∷ d ∷ e ∷ rest) = fits-group a b c d (e ∷ rest) (decode (e ∷ rest)) (fits (e ∷ rest))
+
+pub canonical : (t xs : List ℕ) → decode t ≡ Some xs → encode xs ≡ t
+canonical t xs h = rw h at (fits t)

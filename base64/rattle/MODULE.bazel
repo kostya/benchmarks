@@ -1,0 +1,3 @@
+"""Rattle's base64 benchmark. The Makefile passes `--override_module=rattle=...`."""
+
+bazel_dep(name = "rattle")
