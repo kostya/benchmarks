@@ -95,7 +95,7 @@ coordinate_t calc(const string &text) {
 #ifdef UNCHECKED
   using range_t = daw::json::json_array_range<coordinate_t>;
 #else
-	using range_t = daw::json::experimental::json_simd_block_iterator<coordinate_t>;
+	using range_t = daw::json::json_simd_block_iterator<coordinate_t>;
 #endif
   auto rng = range_t(json_sv, "coordinates");
 
