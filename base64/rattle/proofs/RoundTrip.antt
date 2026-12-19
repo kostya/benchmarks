@@ -1,0 +1,50 @@
+-- The round trip: decoding what `encode` gives returns the input. The
+-- characters' values are checked against `sextet` by computation.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, Some, [], eqb, false, not, true, ℕ, refl,
+    ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌
+from Rattle.base64.specs use Bytes, char, decode, encode, pad, sextet
+
+-- Whether `p` holds below `n`, by computation.
+unfoldable pub all_below : ℕ → (ℕ → Bool) → Bool
+all_below zero _ = true
+all_below (suc n) p = p n && all_below n p
+
+pub all_below-at : (n : ℕ) (p : ℕ → Bool) → all_below n p ≡ true → (i : ℕ) → i < n → p i ≡ true
+unfolding all_below
+all_below-at zero p h i lt = absurd omega
+all_below-at (suc n) p h i lt = grind (all_below-at n p)
+
+chars-check : all_below 64 (λ i. eqb (sextet (char i)) i && not (eqb (char i) pad)) ≡ true
+unfolding all_below
+chars-check = refl
+
+pub sextet-char : (i : ℕ) → i < 64 → sextet (char i) ≡ i
+sextet-char i lt = grind (all_below-at 64 (λ j. eqb (sextet (char j)) j && not (eqb (char j) pad)) chars-check i lt)
+
+pub char-not-pad : (i : ℕ) → i < 64 → eqb (char i) pad ≡ false
+char-not-pad i lt = grind (all_below-at 64 (λ j. eqb (sextet (char j)) j && not (eqb (char j) pad)) chars-check i lt)
+
+-- Encoding something gives something.
+encode-cons : (r : ℕ) (rs : List ℕ) → (e : ℕ) × (more : List ℕ) × (encode (r ∷ rs) ≡ e ∷ more)
+encode-cons r [] = (_, _, refl)
+encode-cons r (s ∷ []) = (_, _, refl)
+encode-cons r (s ∷ t ∷ rest) = (_, _, refl)
+
+-- Decoding what `encode` gives returns the bytes.
+pub round_trip : (xs : List ℕ) → Bytes xs → decode (encode xs) ≡ Some xs
+round_trip [] _ = refl
+round_trip (a ∷ []) h = grind (sextet-char (a / 4) omega, sextet-char (a % 4 * 16) omega)
+round_trip (a ∷ b ∷ []) h =
+  grind (sextet-char (a / 4) omega, sextet-char (a % 4 * 16 + b / 16) omega, sextet-char (b % 16 * 4) omega,
+    char-not-pad (b % 16 * 4) omega)
+round_trip (a ∷ b ∷ c ∷ []) h =
+  grind (sextet-char (a / 4) omega, sextet-char (a % 4 * 16 + b / 16) omega, sextet-char (b % 16 * 4 + c / 64) omega,
+    sextet-char (c % 64) omega, char-not-pad (c % 64) omega)
+round_trip (a ∷ b ∷ c ∷ r ∷ rs) h =
+  let ih : decode (encode (r ∷ rs)) ≡ Some (r ∷ rs) = round_trip (r ∷ rs) h.1.1.1 in
+  let ec = encode-cons r rs in
+  rw ec.2 (grind (rw ec.2 at ih, sextet-char (a / 4) omega, sextet-char (a % 4 * 16 + b / 16) omega,
+    sextet-char (b % 16 * 4 + c / 64) omega, sextet-char (c % 64) omega))

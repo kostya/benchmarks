@@ -1,0 +1,88 @@
+-- What base64 means: RFC 4648's standard alphabet, with padding.
+--
+-- Bytes and characters are natural numbers below 256, and text is a list of
+-- them. These definitions say nothing of speed: `src/codec.rt` is checked
+-- against them.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, ltb, not, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ⊤
+from native.List use get_or
+from text.TextBytes use bytes
+
+-- The 64 characters, in the order of their values.
+abbrev pub alphabet : List ℕ
+alphabet = bytes "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+-- The character for a value below 64.
+abbrev pub char : ℕ → ℕ
+char i = get_or alphabet i 0
+
+-- `=`, which pads the last group.
+abbrev pub pad : ℕ
+pad = 61
+
+abbrev pub encode : List ℕ → List ℕ
+encode [] = []
+encode (a ∷ []) = [ char (a / 4), char (a % 4 * 16), pad, pad ]
+encode (a ∷ b ∷ []) = [ char (a / 4), char (a % 4 * 16 + b / 16), char (b % 16 * 4), pad ]
+encode (a ∷ b ∷ c ∷ rest) =
+  [ char (a / 4), char (a % 4 * 16 + b / 16), char (b % 16 * 4 + c / 64), char (c % 64) ] ++ encode rest
+
+-- A character's value, or 255 if it isn't in the alphabet. This is written
+-- out by ranges, apart from `alphabet`, and `proofs/RoundTrip.antt` shows that
+-- the two agree.
+abbrev pub sextet : ℕ → ℕ
+sextet c =
+  cond (eqb c 43) 62
+  (cond (eqb c 47) 63
+  (cond (ltb c 48) 255
+  (cond (ltb c 58) (c + 4)
+  (cond (ltb c 65) 255
+  (cond (ltb c 91) (c - 65)
+  (cond (ltb c 97) 255
+  (cond (ltb c 123) (c - 71) 255)))))))
+
+abbrev pub valid : ℕ → Bool
+valid c = not (eqb (sextet c) 255)
+
+-- Four characters, none of them padding.
+abbrev pub group : ℕ → ℕ → ℕ → ℕ → Option (List ℕ)
+group a b c d =
+  cond (valid a && valid b && valid c && valid d)
+    (Some [ sextet a * 4 + sextet b / 16, sextet b % 16 * 16 + sextet c / 4, sextet c % 4 * 64 + sextet d ])
+    None
+
+-- The last four characters, which may end in one or two `=`.
+abbrev pub last : ℕ → ℕ → ℕ → ℕ → Option (List ℕ)
+last a b c d =
+  cond (valid a && valid b)
+    (cond (eqb d pad)
+      (cond (eqb c pad)
+        (Some [ sextet a * 4 + sextet b / 16 ])
+        (cond (valid c)
+          (Some [ sextet a * 4 + sextet b / 16, sextet b % 16 * 16 + sextet c / 4 ])
+          None))
+      (group a b c d))
+    None
+
+-- Both parts, one after the other, if both are there.
+abbrev pub then : Option (List ℕ) → Option (List ℕ) → Option (List ℕ)
+then None _ = None
+then (Some _) None = None
+then (Some xs) (Some ys) = Some (xs ++ ys)
+
+-- Text whose length is a multiple of four, with padding only at its end.
+abbrev pub decode : List ℕ → Option (List ℕ)
+decode [] = Some []
+decode (_ ∷ []) = None
+decode (_ ∷ _ ∷ []) = None
+decode (_ ∷ _ ∷ _ ∷ []) = None
+decode (a ∷ b ∷ c ∷ d ∷ []) = last a b c d
+decode (a ∷ b ∷ c ∷ d ∷ e ∷ rest) = then (group a b c d) (decode (e ∷ rest))
+
+-- Every element is a byte.
+abbrev pub Bytes : List ℕ → Type 0
+Bytes [] = ⊤
+Bytes (x ∷ rest) = (x < 256) × Bytes rest

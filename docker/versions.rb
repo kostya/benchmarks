@@ -23,6 +23,7 @@ end
 
 LANGS = {
   'Rust' => -> { `rustc --version`.split[1] },
+  'Rattle' => -> { `git -C /root/bin/rattle log -1 --format=%cs-%h`.strip },
   'Vala' => -> { `vala --version`.split[1] },
   'D/ldc2' => lambda do
     line = `ldc2 -v -X -Xf=#{cat('ldc.json')} -Xi=compilerInfo`.split("\n")[1]

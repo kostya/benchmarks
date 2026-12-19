@@ -30,7 +30,8 @@ executables := \
 	target/Release/net11.0/brainfuck \
 	target/Release/net11.0/brainfuck-staged \
 	target/bin_zig \
-	target/bin_idris
+	target/bin_idris \
+	target/bin_rattle
 
 artifacts := $(executables) \
 	target/bf2-kt.jar \
@@ -154,6 +155,10 @@ target/bin_zig: bf.zig | $(zig_fmt)
 
 target/bin_idris: bf.idr | target
 	$(IDRIS_BUILD)
+
+target/bin_rattle: RATTLE_BINARY := bf
+target/bin_rattle: $(wildcard rattle/*.bazel rattle/src/* rattle/specs/* rattle/proofs/*) | target
+	$(RATTLE_BUILD)
 
 # Run
 

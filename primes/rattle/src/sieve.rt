@@ -1,0 +1,64 @@
+//! The sieve of Atkin, in plain Rattle.
+//!
+//! `sieve` is total: it never panics and always ends. No index or overflow is
+//! checked at run time, since each is proved, and `primes` is proved to list
+//! its numbers in strictly increasing order.
+
+#[total]
+pub fn sieve(limit: usize) -> Vec<bool>
+    requires { limit < 2 ^ 32 }
+    ensures { length result ≡ limit + 1 }
+{
+    let mut prime = vec![false; limit + 1];
+    let mut x = 1;
+    'xs: while x * x < limit {
+        let mut y = 1;
+        'ys: while y * y < limit {
+            let n = 4 * x * x + y * y;
+            if n <= limit && (n % 12 == 1 || n % 12 == 5) {
+                prime[n] = !prime[n];
+            }
+            let n = 3 * x * x + y * y;
+            if n <= limit && n % 12 == 7 {
+                prime[n] = !prime[n];
+            }
+            if x > y {
+                let n = 3 * x * x - y * y;
+                if n <= limit && n % 12 == 11 {
+                    prime[n] = !prime[n];
+                }
+            }
+            y += 1;
+        }
+        x += 1;
+    }
+
+    let mut r = 5;
+    'rs: while r * r < limit {
+        if prime[r] {
+            let mut i = r * r;
+            'is: while i < limit {
+                prime[i] = false;
+                i += r * r;
+            }
+        }
+        r += 1;
+    }
+    prime
+}
+
+/// 2, 3, and each number from 5 on that `prime` marks.
+#[total]
+pub fn primes(prime: &[bool]) -> Vec<usize>
+    ensures { specs.Ascending result }
+{
+    let mut result = Vec::new();
+    result.push(2);
+    result.push(3);
+    'ps: for p in 5..prime.len() {
+        if prime[p] {
+            result.push(p);
+        }
+    }
+    result
+}

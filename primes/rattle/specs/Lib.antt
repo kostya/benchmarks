@@ -1,0 +1,7 @@
+from RattleGenerated.Prelude use List, [], ℕ, ◌<◌, ◌∷◌, ⊤
+
+-- Each number is less than the next.
+abbrev pub Ascending : List ℕ → Type 0
+Ascending [] = ⊤
+Ascending (_ ∷ []) = ⊤
+Ascending (a ∷ b ∷ rest) = (a < b) × Ascending (b ∷ rest)

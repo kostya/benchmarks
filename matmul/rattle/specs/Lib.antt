@@ -1,0 +1,66 @@
+-- What the benchmark computes: the product of two generated matrices, with
+-- each operation rounded to binary64 as IEEE 754 says, in the order that
+-- the code performs it.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use List, [], false, length, pos, ℕ, ◌*◌, ◌++◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌
+from RattleIeee.Arithmetic use add, div, mul, sub
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64, fin
+from native.List use get_or
+from std.List use map
+
+-- `[ f 0, f 1, .., f (n - 1) ]`
+abbrev pub table {ℓ} : {A : Type ℓ} → ℕ → (ℕ → A) → List A
+table zero _ = []
+table (suc n) f = table n f ++ [ f n ]
+
+abbrev pub float_zero : Float
+float_zero = fin false 0 (pos 0)
+
+abbrev pub float : ℕ → Float
+float n = of_int binary64 (pos n)
+
+-- `acc + x₀ * y₀ + x₁ * y₁ + ..`, from the left.
+abbrev pub dot_from : Float → List Float → List Float → Float
+dot_from acc [] _ = acc
+dot_from acc (_ ∷ _) [] = acc
+dot_from acc (x ∷ xs) (y ∷ ys) = dot_from (add binary64 acc (mul binary64 x y)) xs ys
+
+abbrev pub dot : List Float → List Float → Float
+dot xs ys = dot_from float_zero xs ys
+
+abbrev pub column : ℕ → List (List Float) → List Float
+column j rows = map (λ row. get_or row j float_zero) rows
+
+-- The product of `a` and `b`, whose rows have `p` entries.
+abbrev pub product : List (List Float) → List (List Float) → ℕ → List (List Float)
+product a b p = map (λ row. table p (λ j. dot row (column j b))) a
+
+-- The entry at row `i` and column `j` of a generated `n` by `n` matrix.
+abbrev pub entry : ℕ → Float → ℕ → ℕ → Float
+entry n seed i j =
+  mul binary64
+    (mul binary64 (div binary64 (div binary64 seed (float n)) (float n)) (sub binary64 (float i) (float j)))
+    (add binary64 (float i) (float j))
+
+abbrev pub generated : ℕ → Float → List (List Float)
+generated n seed = table n (λ i. table n (λ j. entry n seed i j))
+
+-- `rows` has `r` rows of `c` entries each.
+abbrev pub Shaped : List (List Float) → ℕ → ℕ → Type 0
+Shaped rows r c = (length rows ≡ r) × ((i : ℕ) → i < r → length (get_or rows i []) ≡ c)
+
+abbrev pub one : Float
+one = fin false 1 (pos 0)
+
+abbrev pub two : Float
+two = fin false 1 (pos 1)
+
+-- What the benchmark prints for `n`: the middle entry of the product.
+abbrev pub calc : ℕ → Float
+calc n =
+  get_or (get_or (product (generated (n / 2 * 2) one) (generated (n / 2 * 2) two) (n / 2 * 2)) (n / 2) []) (n / 2) float_zero
+
+abbrev pub get_row : List (List Float) → ℕ → List Float
+get_row rows j = get_or rows j []

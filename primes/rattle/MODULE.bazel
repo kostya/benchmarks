@@ -1,0 +1,3 @@
+"""Rattle's primes benchmark. The Makefile passes `--override_module=rattle=...`."""
+
+bazel_dep(name = "rattle")

@@ -63,6 +63,7 @@ executables := \
 	target/Release/net11.0/json \
 	json-core/target/Release/net11.0/json-core \
 	target/json_zig \
+	target/json_rattle \
 	target/json_yajl_gcc \
 	target/json_yajl_clang \
 	target/json_yyjson_gcc \
@@ -304,6 +305,10 @@ json-fsharp/target/Release/net11.0/json-fsharp: json-fsharp/json-fsharp.fsproj j
 
 target/json_zig: test.zig | $(zig_fmt)
 	$(ZIG_BUILD)
+
+target/json_rattle: RATTLE_BINARY := json
+target/json_rattle: $(wildcard rattle/*.bazel rattle/src/* rattle/specs/* rattle/proofs/*) | target
+	$(RATTLE_BUILD)
 
 target/json_yajl_gcc: test_yajl.c | target libnotify
 	$(GCC_BUILD) -lyajl

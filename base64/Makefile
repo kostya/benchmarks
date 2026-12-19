@@ -23,7 +23,8 @@ executables := \
 	target/base64_vala_clang \
 	target/Release/net11.0/base64 \
 	base64.fsharp/target/Release/net11.0/base64 \
-	target/base64_zig
+	target/base64_zig \
+	target/base64_rattle
 
 artifacts := $(executables) \
 	target/Base64Java.class \
@@ -133,6 +134,10 @@ target/base64_vala_clang: test.vala | target
 
 target/base64_zig: test.zig | $(zig_fmt)
 	$(ZIG_BUILD)
+
+target/base64_rattle: RATTLE_BINARY := base64
+target/base64_rattle: $(wildcard rattle/*.bazel rattle/src/* rattle/specs/* rattle/proofs/*) | target
+	$(RATTLE_BUILD)
 
 # Run
 

@@ -1,0 +1,156 @@
+//! A brainfuck interpreter, in plain Rattle.
+//!
+//! The parser and the interpreter are proved never to panic, with no index or
+//! overflow checked at run time. The tape's position is always inside it: this
+//! is the invariant of `Tape`, which each method is proved to keep. A program
+//! that moves left of the first cell gets an error, and cells wrap around, as
+//! in Rust's release builds.
+
+use std::io::{self, Write};
+
+#[derive(Drop)]
+#[partial]
+#[never_panics]
+pub enum Op {
+    Dec,
+    Inc,
+    Prev,
+    Next,
+    Print,
+    Loop(Vec<Op>),
+}
+
+#[derive(Drop)]
+pub enum Error {
+    /// The program moved left of the first cell.
+    Underflow,
+    Io(io::Error),
+}
+
+#[derive(Drop)]
+pub struct Tape {
+    pos: usize,
+    cells: Vec<i32>,
+    ghost inside: { pos < length cells },
+}
+
+impl Tape {
+    #[total]
+    pub fn new() -> Tape {
+        let mut cells = Vec::new();
+        cells.push(0);
+        Tape { pos: 0, cells }
+    }
+
+    #[total]
+    fn current_cell(&self) -> i32 {
+        self.cells[self.pos]
+    }
+
+    #[total]
+    fn inc(&mut self, x: i32) {
+        self.cells[self.pos] = self.cells[self.pos].wrapping_add(x);
+    }
+
+    #[total]
+    fn prev(&mut self) -> bool {
+        if self.pos == 0 {
+            return false;
+        }
+        self.pos -= 1;
+        true
+    }
+
+    #[total]
+    fn next(&mut self) {
+        self.pos += 1;
+        if self.pos == self.cells.len() {
+            self.cells.push(0);
+        }
+    }
+}
+
+pub struct Printer<W: Write + Drop> {
+    output: W,
+    sum1: i32,
+    sum2: i32,
+    quiet: bool,
+}
+
+impl<W: Write + Drop> Printer<W> {
+    #[total]
+    pub fn new(output: W, quiet: bool) -> Printer<W> {
+        Printer { output, sum1: 0, sum2: 0, quiet }
+    }
+
+    #[never_panics]
+    pub fn print(&mut self, n: i32) -> Result<(), Error> {
+        if self.quiet {
+            self.sum1 = self.sum1.wrapping_add(n) % 255;
+            self.sum2 = self.sum2.wrapping_add(self.sum1) % 255;
+            return Ok(());
+        }
+        if let Err(e) = self.output.write_all(&[n as u8]) {
+            return Err(Error::Io(e));
+        }
+        if let Err(e) = self.output.flush() {
+            return Err(Error::Io(e));
+        }
+        Ok(())
+    }
+
+    #[total]
+    pub fn is_quiet(&self) -> bool {
+        self.quiet
+    }
+
+    #[total]
+    pub fn checksum(&self) -> i32 {
+        (self.sum2 << 8) | self.sum1
+    }
+}
+
+/// The ops from `*pos` up to the `]` that closes them, which it skips, or to
+/// the end of `code`.
+#[never_panics]
+pub fn parse(code: &[u8], pos: &mut usize) -> Vec<Op> {
+    let mut ops = Vec::new();
+    'bytes: while *pos < code.len() {
+        let byte = code[*pos];
+        *pos += 1;
+        match byte {
+            b'-' => ops.push(Op::Dec),
+            b'+' => ops.push(Op::Inc),
+            b'<' => ops.push(Op::Prev),
+            b'>' => ops.push(Op::Next),
+            b'.' => ops.push(Op::Print),
+            b'[' => ops.push(Op::Loop(parse(code, pos))),
+            b']' => return ops,
+            _ => {}
+        }
+    }
+    ops
+}
+
+#[never_panics]
+pub fn run<W: Write + Drop>(program: &[Op], tape: &mut Tape, printer: &mut Printer<W>) -> Result<(), Error> {
+    for op in program {
+        match op {
+            Op::Dec => tape.inc(-1),
+            Op::Inc => tape.inc(1),
+            Op::Prev => {
+                if !tape.prev() {
+                    return Err(Error::Underflow);
+                }
+            }
+            Op::Next => tape.next(),
+            Op::Print => printer.print(tape.current_cell())?,
+            Op::Loop(body) => {
+                'body: while tape.current_cell() > 0 {
+                    run(body, tape, printer)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}

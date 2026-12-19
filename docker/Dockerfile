@@ -297,6 +297,23 @@ RUN curl -L https://github.com/c3lang/c3c/releases/download/v$C3/c3-linux.tar.gz
     | tar -xz
 ENV PATH="/root/bin/c3/:${PATH}"
 
+# https://github.com/anthropics/rattle
+# There are no releases, so the compiler is bootstrapped from source, which
+# takes four to six hours on 12 cores and needs 32 GiB of memory.
+ARG RATTLE=3237c1496bb7566637d2bacf51c67d8c984d4e56
+ARG BAZELISK=v1.31.0
+RUN curl -L -o /root/bin/bazel \
+    https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK/bazelisk-linux-amd64 \
+    && chmod +x /root/bin/bazel
+RUN git clone -q https://github.com/anthropics/rattle.git \
+    && git -C rattle checkout -q $RATTLE \
+    && (cd rattle/antt && rustup target add x86_64-unknown-linux-musl) \
+    && cd rattle/rattle \
+    && ./bootstrap.sh \
+    && bazel build --output_groups=code \
+    //library/core //library/os //library/access //library/heap \
+    //library/global //library/alloc //library/std
+
 # VSL main requires the simd module, which V 0.5.2 does not ship.
 ARG VSL=v0.2.0-beta.1
 RUN v install "https://github.com/vlang/vsl@$VSL"

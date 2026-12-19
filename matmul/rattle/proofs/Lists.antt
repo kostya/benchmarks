@@ -1,0 +1,45 @@
+-- Facts about `table` and `dot` that the loops' proofs use.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use List, [], length, take, ℕ, refl, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
+from RattleIeee.Arithmetic use add, mul
+from RattleIeee.Float use Float, binary64
+from native.List use
+    ext_get_or, get_or, get_or-append, get_or-append_right, get_or-map_of_lt, length-append,
+    length-map, length-take_of_le, take-suc
+from std.List use map
+from Rattle.matmul.specs use dot, dot_from, float_zero, table
+
+mod _ {ℓ} {A : Type ℓ} where
+  pub length-table : (n : ℕ) (f : ℕ → A) → length (table n f) ≡ n
+  length-table zero f = refl
+  length-table (suc n) f = grind (length-append (table n f) [ f n ], length-table n f)
+
+  pub get_or-table : (n : ℕ) (f : ℕ → A) (d : A) (i : ℕ) → i < n → get_or (table n f) i d ≡ f i
+  get_or-table zero f d i lt = absurd omega
+  get_or-table (suc n) f d i lt =
+    grind (get_or-append (table n f) [ f n ] d i, get_or-append_right (table n f) [ f n ] d i,
+      length-table n f, get_or-table n f d i)
+
+mod _ {ℓ κ} {A : Type ℓ} {B : Type κ} where
+  pub map-table : (f : A → B) (l : List A) (d : A) → map f l ≡ table (length l) (λ i. f (get_or l i d))
+  map-table f l d =
+    ext_get_or (f d) (map f l) (table (length l) (λ i. f (get_or l i d)))
+      (grind (length-map l f, length-table (length l) (λ i. f (get_or l i d))))
+      (λ i lt. grind (get_or-map_of_lt l d (f d) i f, length-map l f,
+        get_or-table (length l) (λ i. f (get_or l i d)) (f d) i))
+
+pub dot_from-snoc : (acc : Float) (xs ys : List Float) (x y : Float) → length xs ≡ length ys
+    → dot_from acc (xs ++ [ x ]) (ys ++ [ y ]) ≡ add binary64 (dot_from acc xs ys) (mul binary64 x y)
+dot_from-snoc acc [] [] x y _ = refl
+dot_from-snoc acc [] (_ ∷ _) x y h = absurd omega
+dot_from-snoc acc (_ ∷ _) [] x y h = absurd omega
+dot_from-snoc acc (x' ∷ xs) (y' ∷ ys) x y h = dot_from-snoc (add binary64 acc (mul binary64 x' y')) xs ys x y omega
+
+pub dot-step : (xs ys : List Float) (k : ℕ) → k < length xs → length xs ≡ length ys
+    → dot (take (suc k) xs) (take (suc k) ys)
+      ≡ add binary64 (dot (take k xs) (take k ys)) (mul binary64 (get_or xs k float_zero) (get_or ys k float_zero))
+dot-step xs ys k lt eq =
+  rw (take-suc xs k float_zero lt, take-suc ys k float_zero (omega eq))
+    (dot_from-snoc float_zero (take k xs) (take k ys) _ _
+      (grind (length-take_of_le k xs omega, length-take_of_le k ys (omega eq))))
