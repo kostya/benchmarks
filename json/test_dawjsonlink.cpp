@@ -22,6 +22,7 @@
 
 #include <daw/json/daw_json_iterator.h>
 #include <daw/json/daw_json_link.h>
+#include <daw/json/daw_json_simd_iterator.h>
 
 #include <fstream>
 #include <iostream>
@@ -87,15 +88,14 @@ string read_file(const string &filename) {
 }
 
 coordinate_t calc(const string &text) {
-  auto const json_sv = string_view(text.data(), text.size());
+  auto const json_sv = string_view(text);
   auto x = 0.0, y = 0.0, z = 0.0;
   auto len = 0;
 
 #ifdef UNCHECKED
-  using CheckedMode = daw::json::options::CheckedParseMode;
-  using range_t = daw::json::json_array_range<coordinate_t, CheckedMode::no>;
-#else
   using range_t = daw::json::json_array_range<coordinate_t>;
+#else
+	using range_t = daw::json::json_simd_block_iterator<coordinate_t>;
 #endif
   auto rng = range_t(json_sv, "coordinates");
 
@@ -122,9 +122,9 @@ int main() {
 
   const auto &text = read_file("/tmp/1.json");
 #ifdef UNCHECKED
-  const auto suffix = " NoCheck"s;
+  const auto suffix = " Scalar"s;
 #else
-  const auto suffix = ""s;
+  const auto suffix = " SIMD"s;
 #endif
 
   const auto &results =
