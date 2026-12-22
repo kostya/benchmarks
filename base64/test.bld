@@ -1,0 +1,247 @@
+extern "C" {
+    fn notify_with_pid(p: *const u8);
+    fn notify(p: *const u8);
+    fn malloc(n: usize) -> *mut u8;
+    fn free(p: *mut u8);
+}
+
+fn send_notify(msg: str, with_pid: bool) ~ Foreign {
+    let n: usize = msg.len();
+    let p: *mut u8 = unsafe { malloc(n + 1) };
+    let buf = unsafe { slice::from_raw_parts_mut(p, n + 1) };
+    let mut i: usize = 0;
+    for c in msg.chars() {
+        buf[i] = c as u8;
+        i = i + 1;
+    }
+    buf[n] = 0 as u8;
+    if with_pid {
+        unsafe { notify_with_pid(p as *const u8) };
+    } else {
+        unsafe { notify(p as *const u8) };
+    }
+    unsafe { free(p) };
+}
+
+fn make_encode_table() -> Vec<u8> {
+    let alphabet: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut tbl: Vec<u8> = Vec::new();
+    for c in alphabet.chars() {
+        tbl.push(c as u8);
+    }
+    tbl
+}
+
+fn make_decode_table() -> Vec<i32> {
+    let mut tbl: Vec<i32> = Vec::new();
+    let mut ch: i32 = 0;
+    while ch < 256 {
+        let mut code: i32 = -1;
+        if ch >= 65 && ch <= 90 {
+            code = ch - 65;
+        } else if ch >= 97 && ch <= 122 {
+            code = ch - 71;
+        } else if ch >= 48 && ch <= 57 {
+            code = ch + 4;
+        } else if ch == 43 || ch == 45 {
+            code = 62;
+        } else if ch == 47 || ch == 95 {
+            code = 63;
+        }
+        tbl.push(code);
+        ch = ch + 1;
+    }
+    tbl
+}
+
+fn encode_calc_size(n: usize) -> usize {
+    ((n + 2) / 3) * 4
+}
+
+fn b64_encode_into(src: &Vec<u8>, dst: &mut Vec<u8>, tbl: &Vec<u8>) -> usize {
+    let n: usize = src.len();
+    let mut si: usize = 0;
+    let mut di: usize = 0;
+    while si + 3 <= n {
+        let b0: usize = src[si] as usize;
+        let b1: usize = src[si + 1] as usize;
+        let b2: usize = src[si + 2] as usize;
+        dst[di] = tbl[(b0 >> 2) & 63];
+        dst[di + 1] = tbl[((b0 & 3) << 4) | ((b1 >> 4) & 15)];
+        dst[di + 2] = tbl[((b1 & 15) << 2) | ((b2 >> 6) & 3)];
+        dst[di + 3] = tbl[b2 & 63];
+        si = si + 3;
+        di = di + 4;
+    }
+    let rem: usize = n - si;
+    if rem == 1 {
+        let b0: usize = src[si] as usize;
+        dst[di] = tbl[(b0 >> 2) & 63];
+        dst[di + 1] = tbl[(b0 & 3) << 4];
+        dst[di + 2] = 61 as u8;
+        dst[di + 3] = 61 as u8;
+        di = di + 4;
+    } else if rem == 2 {
+        let b0: usize = src[si] as usize;
+        let b1: usize = src[si + 1] as usize;
+        dst[di] = tbl[(b0 >> 2) & 63];
+        dst[di + 1] = tbl[((b0 & 3) << 4) | ((b1 >> 4) & 15)];
+        dst[di + 2] = tbl[(b1 & 15) << 2];
+        dst[di + 3] = 61 as u8;
+        di = di + 4;
+    }
+    di
+}
+
+fn b64_decode_into(src: &Vec<u8>, src_len: usize, dst: &mut Vec<u8>, dtbl: &Vec<i32>) -> usize {
+    let mut end: usize = src_len;
+    while end > 0 && src[end - 1] == (61 as u8) {
+        end = end - 1;
+    }
+    let mut si: usize = 0;
+    let mut di: usize = 0;
+    while si + 4 <= end {
+        let a: i32 = dtbl[src[si] as usize];
+        let b: i32 = dtbl[src[si + 1] as usize];
+        let c: i32 = dtbl[src[si + 2] as usize];
+        let d: i32 = dtbl[src[si + 3] as usize];
+        dst[di] = ((a << 2) | (b >> 4)) as u8;
+        dst[di + 1] = (((b & 15) << 4) | (c >> 2)) as u8;
+        dst[di + 2] = (((c & 3) << 6) | d) as u8;
+        si = si + 4;
+        di = di + 3;
+    }
+    let rem: usize = end - si;
+    if rem == 2 {
+        let a: i32 = dtbl[src[si] as usize];
+        let b: i32 = dtbl[src[si + 1] as usize];
+        dst[di] = ((a << 2) | (b >> 4)) as u8;
+        di = di + 1;
+    } else if rem == 3 {
+        let a: i32 = dtbl[src[si] as usize];
+        let b: i32 = dtbl[src[si + 1] as usize];
+        let c: i32 = dtbl[src[si + 2] as usize];
+        dst[di] = ((a << 2) | (b >> 4)) as u8;
+        dst[di + 1] = (((b & 15) << 4) | (c >> 2)) as u8;
+        di = di + 2;
+    }
+    di
+}
+
+fn str_to_bytes(s: str) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    for c in s.chars() {
+        out.push(c as u8);
+    }
+    out
+}
+
+fn alloc_bytes(n: usize, fill: u8) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut i: usize = 0;
+    while i < n {
+        out.push(fill);
+        i = i + 1;
+    }
+    out
+}
+
+fn bytes_eq_prefix(a: &Vec<u8>, a_len: usize, b: &Vec<u8>) -> bool {
+    if a_len != b.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < a_len {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+fn check_fixture(src_s: str, dst_s: str, enc_tbl: &Vec<u8>, dec_tbl: &Vec<i32>) ~ Console + Process {
+    let src_b: Vec<u8> = str_to_bytes(src_s);
+    let dst_b: Vec<u8> = str_to_bytes(dst_s);
+    let mut ebuf: Vec<u8> = alloc_bytes(encode_calc_size(src_b.len()), 0 as u8);
+    let elen: usize = b64_encode_into(&src_b, &mut ebuf, enc_tbl);
+    if !bytes_eq_prefix(&ebuf, elen, &dst_b) {
+        eprintln!("Base64 encode self-check failed for {}", src_s);
+        process_exit(1);
+    }
+    let mut dbuf: Vec<u8> = alloc_bytes( dst_b.len(), 0 as u8);
+    let dlen: usize = b64_decode_into(&dst_b, dst_b.len(), &mut dbuf, dec_tbl);
+    if !bytes_eq_prefix(&dbuf, dlen, &src_b) {
+        eprintln!("Base64 decode self-check failed for {}", dst_s);
+        process_exit(1);
+    }
+}
+
+fn prefix4_str(b: &Vec<u8>) -> str {
+    let mut s: str = "";
+    let mut i: usize = 0;
+    while i < 4 && i < b.len() {
+        let ch: u8 = b[i];
+        if ch == (97 as u8) {
+            s = s + "a";
+        } else if ch == (89 as u8) {
+            s = s + "Y";
+        } else if ch == (87 as u8) {
+            s = s + "W";
+        } else if ch == (70 as u8) {
+            s = s + "F";
+        } else if ch == (104 as u8) {
+            s = s + "h";
+        } else {
+            s = s + "?";
+        }
+        i = i + 1;
+    }
+    s
+}
+
+fn main() ~ Console + Clock + Process + Foreign {
+    let enc_tbl: Vec<u8> = make_encode_table();
+    let dec_tbl: Vec<i32> = make_decode_table();
+
+    check_fixture("hello", "aGVsbG8=", &enc_tbl, &dec_tbl);
+    check_fixture("world", "d29ybGQ=", &enc_tbl, &dec_tbl);
+
+    let str_size: usize = 131072;
+    let tries: usize = 8192;
+
+    let str1: Vec<u8> = alloc_bytes(str_size, 97 as u8);
+    let enc_size: usize = encode_calc_size(str_size);
+    let mut str2: Vec<u8> = alloc_bytes(enc_size, 0 as u8);
+    let str2_len: usize = b64_encode_into(&str1, &mut str2, &enc_tbl);
+    let mut str3: Vec<u8> = alloc_bytes(str_size, 0 as u8);
+    let _str3_len: usize = b64_decode_into(&str2, str2_len, &mut str3, &dec_tbl);
+
+    let mut work_enc: Vec<u8> = alloc_bytes(enc_size, 0 as u8);
+    let mut work_dec: Vec<u8> = alloc_bytes(str_size, 0 as u8);
+
+    send_notify("BuildLang", true);
+
+    let mut i: usize = 0;
+    let mut s_encoded: usize = 0;
+    let t1: i64 = clock_ms();
+    while i < tries {
+        s_encoded = s_encoded + b64_encode_into(&str1, &mut work_enc, &enc_tbl);
+        i = i + 1;
+    }
+    let t_encoded: f64 = ((clock_ms() - t1) as f64) / 1000.0;
+
+    i = 0;
+    let mut s_decoded: usize = 0;
+    let t2: i64 = clock_ms();
+    while i < tries {
+        s_decoded = s_decoded + b64_decode_into(&str2, str2_len, &mut work_dec, &dec_tbl);
+        i = i + 1;
+    }
+    let t_decoded: f64 = ((clock_ms() - t2) as f64) / 1000.0;
+
+    send_notify("stop", false);
+
+    println!("encode: {}... to {}...: {}, {}", prefix4_str(&str1), prefix4_str(&str2), s_encoded, t_encoded);
+    println!("decode: {}... to {}...: {}, {}", prefix4_str(&str2), prefix4_str(&str3), s_decoded, t_decoded);
+}

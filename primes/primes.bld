@@ -1,0 +1,266 @@
+extern "C" {
+    fn notify_with_pid(p: *const u8);
+    fn notify(p: *const u8);
+    fn malloc(n: usize) -> *mut u8;
+    fn free(p: *mut u8);
+}
+
+fn send_notify(msg: str, with_pid: bool) ~ Foreign {
+    let n: usize = msg.len();
+    let p: *mut u8 = unsafe { malloc(n + 1) };
+    let buf = unsafe { slice::from_raw_parts_mut(p, n + 1) };
+    let mut i: usize = 0;
+    for c in msg.chars() {
+        buf[i] = c as u8;
+        i = i + 1;
+    }
+    buf[n] = 0 as u8;
+    if with_pid {
+        unsafe { notify_with_pid(p as *const u8) };
+    } else {
+        unsafe { notify(p as *const u8) };
+    }
+    unsafe { free(p) };
+}
+
+fn atkin_primes(limit: i64) -> Vec<i64> {
+    let sz: usize = (limit + 1) as usize;
+    let mut prime: Vec<u8> = Vec::new();
+    let mut k: usize = 0;
+    while k < sz {
+        prime.push(0 as u8);
+        k = k + 1;
+    }
+
+    let mut x: i64 = 1;
+    while x * x < limit {
+        let xx4: i64 = 4 * x * x;
+        let xx3: i64 = 3 * x * x;
+        let mut y: i64 = 1;
+        while y * y < limit {
+            let yy: i64 = y * y;
+            let n1: i64 = xx4 + yy;
+            if n1 <= limit {
+                let m1: i64 = n1 % 12;
+                if m1 == 1 || m1 == 5 {
+                    let idx1: usize = n1 as usize;
+                    prime[idx1] = prime[idx1] ^ (1 as u8);
+                }
+            }
+            let n2: i64 = xx3 + yy;
+            if n2 <= limit && (n2 % 12) == 7 {
+                let idx2: usize = n2 as usize;
+                prime[idx2] = prime[idx2] ^ (1 as u8);
+            }
+            let n3: i64 = xx3 - yy;
+            if x > y && n3 <= limit && (n3 % 12) == 11 {
+                let idx3: usize = n3 as usize;
+                prime[idx3] = prime[idx3] ^ (1 as u8);
+            }
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+
+    let mut r: i64 = 5;
+    while r * r < limit {
+        if prime[r as usize] != (0 as u8) {
+            let step: i64 = r * r;
+            let mut m: i64 = step;
+            while m < limit {
+                prime[m as usize] = 0 as u8;
+                m = m + step;
+            }
+        }
+        r = r + 1;
+    }
+
+    let mut out: Vec<i64> = Vec::new();
+    out.push(2);
+    out.push(3);
+    let mut p: i64 = 5;
+    while p <= limit {
+        if prime[p as usize] != (0 as u8) {
+            out.push(p);
+        }
+        p = p + 1;
+    }
+    out
+}
+
+struct TrieArena {
+    children: Vec<i32>,
+    terminal: Vec<u8>,
+}
+
+fn trie_new() -> TrieArena {
+    let mut ch: Vec<i32> = Vec::new();
+    let mut d: usize = 0;
+    while d < 10 {
+        ch.push(-1);
+        d = d + 1;
+    }
+    let mut term: Vec<u8> = Vec::new();
+    term.push(0 as u8);
+    TrieArena { children: ch, terminal: term }
+}
+
+fn trie_alloc_node(t: &mut TrieArena) -> i32 {
+    let id: i32 = t.terminal.len() as i32;
+    let mut d: usize = 0;
+    while d < 10 {
+        t.children.push(-1);
+        d = d + 1;
+    }
+    t.terminal.push(0 as u8);
+    id
+}
+
+fn digits_of(val: i64, buf: &mut Vec<usize>) -> usize {
+    if val == 0 {
+        buf[0] = 0;
+        return 1;
+    }
+    let mut v: i64 = val;
+    let mut len: usize = 0;
+    while v > 0 {
+        buf[len] = (v % 10) as usize;
+        v = v / 10;
+        len = len + 1;
+    }
+    len
+}
+
+fn generate_trie(primes: &Vec<i64>) -> TrieArena {
+    let mut trie: TrieArena = trie_new();
+    let mut dbuf: Vec<usize> = Vec::new();
+    let mut z: usize = 0;
+    while z < 24 {
+        dbuf.push(0);
+        z = z + 1;
+    }
+
+    let mut i: usize = 0;
+    while i < primes.len() {
+        let dlen: usize = digits_of(primes[i], &mut dbuf);
+        let mut head: i32 = 0;
+        let mut k: usize = dlen;
+        while k > 0 {
+            k = k - 1;
+            let dig: usize = dbuf[k];
+            let slot: usize = (head as usize) * 10 + dig;
+            let mut nxt: i32 = trie.children[slot];
+            if nxt < 0 {
+                nxt = trie_alloc_node(&mut trie);
+                trie.children[slot] = nxt;
+            }
+            head = nxt;
+        }
+        trie.terminal[head as usize] = 1 as u8;
+        i = i + 1;
+    }
+    trie
+}
+
+fn find(upper_bound: i64, prefix: i64) -> Vec<i64> {
+    let primes: Vec<i64> = atkin_primes(upper_bound);
+    let trie: TrieArena = generate_trie(&primes);
+
+    let mut dbuf: Vec<usize> = Vec::new();
+    let mut z: usize = 0;
+    while z < 24 {
+        dbuf.push(0);
+        z = z + 1;
+    }
+    let plen: usize = digits_of(prefix, &mut dbuf);
+    let mut head: i32 = 0;
+    let mut k: usize = plen;
+    while k > 0 {
+        k = k - 1;
+        let dig: usize = dbuf[k];
+        head = trie.children[(head as usize) * 10 + dig];
+        if head < 0 {
+            let empty: Vec<i64> = Vec::new();
+            return empty;
+        }
+    }
+
+    let mut st_node: Vec<i32> = Vec::new();
+    let mut st_val: Vec<i64> = Vec::new();
+    st_node.push(head);
+    st_val.push(prefix);
+
+    let mut result: Vec<i64> = Vec::new();
+    while st_node.len() > 0 {
+        let last: usize = st_node.len() - 1;
+        let cur_node: i32 = st_node[last];
+        let cur_val: i64 = st_val[last];
+        let _pn = st_node.pop();
+        let _pv = st_val.pop();
+
+        if trie.terminal[cur_node as usize] != (0 as u8) {
+            result.push(cur_val);
+        }
+
+        let base: usize = (cur_node as usize) * 10;
+        let mut d: usize = 10;
+        while d > 0 {
+            d = d - 1;
+            let child: i32 = trie.children[base + d];
+            if child >= 0 {
+                st_node.push(child);
+                st_val.push(cur_val * 10 + (d as i64));
+            }
+        }
+    }
+
+    // Insertion/shell sort ascending (matches heap sort order for all prefix sizes)
+    let n: usize = result.len();
+    let mut gap: usize = n / 2;
+    while gap > 0 {
+        let mut i: usize = gap;
+        while i < n {
+            let tmp: i64 = result[i];
+            let mut j: usize = i;
+            while j >= gap && result[j - gap] > tmp {
+                result[j] = result[j - gap];
+                j = j - gap;
+            }
+            result[j] = tmp;
+            i = i + 1;
+        }
+        gap = gap / 2;
+    }
+    result
+}
+
+fn verify() ~ Console + Process {
+    let right: Vec<i64> = find(100, 2);
+    if right.len() != 3 || right[0] != 2 || right[1] != 23 || right[2] != 29 {
+        eprintln!("Primes self-check failed: len={}", right.len());
+        process_exit(1);
+    }
+}
+
+fn main() ~ Console + Process + Foreign {
+    let upper_bound: i64 = 5000000;
+    let prefix: i64 = 32338;
+
+    verify();
+
+    send_notify("BuildLang", true);
+    let results: Vec<i64> = find(upper_bound, prefix);
+    send_notify("stop", false);
+
+    let mut out: str = "[";
+    let mut i: usize = 0;
+    while i < results.len() {
+        if i > 0 {
+            out = out + ", ";
+        }
+        out = out + format!("{}", results[i]);
+        i = i + 1;
+    }
+    out = out + "]";
+    println!("{}", out);
+}

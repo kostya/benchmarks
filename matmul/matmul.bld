@@ -1,0 +1,126 @@
+extern "C" {
+    fn notify_with_pid(p: *const u8);
+    fn notify(p: *const u8);
+    fn malloc(n: usize) -> *mut u8;
+    fn free(p: *mut u8);
+}
+
+fn send_notify(msg: str, with_pid: bool) ~ Foreign {
+    let n: usize = msg.len();
+    let p: *mut u8 = unsafe { malloc(n + 1) };
+    let buf = unsafe { slice::from_raw_parts_mut(p, n + 1) };
+    let mut i: usize = 0;
+    for c in msg.chars() {
+        buf[i] = c as u8;
+        i = i + 1;
+    }
+    buf[n] = 0 as u8;
+    if with_pid {
+        unsafe { notify_with_pid(p as *const u8) };
+    } else {
+        unsafe { notify(p as *const u8) };
+    }
+    unsafe { free(p) };
+}
+
+struct Matrix {
+    n: usize,
+    data: Vec<f64>,
+}
+
+fn mat_init(n: usize) -> Matrix {
+    let total: usize = n * n;
+    let mut data: Vec<f64> = Vec::new();
+    let mut i: usize = 0;
+    while i < total {
+        data.push(0.0);
+        i = i + 1;
+    }
+    Matrix { n: n, data: data }
+}
+
+fn mat_gen(n: usize, seed: f64) -> Matrix {
+    let mut m: Matrix = mat_init(n);
+    let nf: f64 = n as f64;
+    let tmp: f64 = seed / nf / nf;
+    let mut i: usize = 0;
+    while i < n {
+        let iflt: f64 = i as f64;
+        let row: usize = i * n;
+        let mut j: usize = 0;
+        while j < n {
+            let jflt: f64 = j as f64;
+            m.data[row + j] = tmp * (iflt - jflt) * (iflt + jflt);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    m
+}
+
+fn mat_mul(a: &Matrix, b: &Matrix) -> Matrix {
+    let n: usize = a.n;
+    let mut b2: Matrix = mat_init(n);
+    let mut i: usize = 0;
+    while i < n {
+        let mut j: usize = 0;
+        while j < n {
+            b2.data[i * n + j] = b.data[j * n + i];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+
+    let mut c: Matrix = mat_init(n);
+    i = 0;
+    while i < n {
+        let row_a: usize = i * n;
+        let mut j: usize = 0;
+        while j < n {
+            let row_b: usize = j * n;
+            let mut s: f64 = 0.0;
+            let mut k: usize = 0;
+            while k < n {
+                s = s + a.data[row_a + k] * b2.data[row_b + k];
+                k = k + 1;
+            }
+            c.data[row_a + j] = s;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    c
+}
+
+fn calc(n: usize) -> f64 {
+    let size: usize = (n / 2) * 2;
+    let a: Matrix = mat_gen(size, 1.0);
+    let b: Matrix = mat_gen(size, 2.0);
+    let x: Matrix = mat_mul(&a, &b);
+    let mid: usize = size / 2;
+    x.data[mid * size + mid]
+}
+
+fn main() ~ Console + Environment + Process + Foreign {
+    let mut n: usize = 100;
+    if args_count() > 1 {
+        let parsed: i64 = args_get(1).parse_int();
+        if parsed > 0 {
+            n = parsed as usize;
+        }
+    }
+
+    let left: f64 = calc(101);
+    let right: f64 = -18.67;
+    let diff: f64 = if left > right { left - right } else { right - left };
+    if diff > 0.1 {
+        eprintln!("{} != {}", left, right);
+        process_exit(1);
+    }
+
+    send_notify("BuildLang", true);
+    let results: f64 = calc(n);
+    send_notify("stop", false);
+
+    println!("{}", results);
+}
