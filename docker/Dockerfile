@@ -297,6 +297,13 @@ RUN curl -L https://github.com/c3lang/c3c/releases/download/v$C3/c3-linux.tar.gz
     | tar -xz
 ENV PATH="/root/bin/c3/:${PATH}"
 
+# https://github.com/HarperZ9/buildlang/releases
+ARG BUILDLANG=2.11.2
+RUN mkdir -p /root/bin/buildlang && curl -L \
+    https://github.com/HarperZ9/buildlang/releases/download/v$BUILDLANG/buildlang-v$BUILDLANG-x86_64-unknown-linux-gnu.tar.gz \
+    | tar -xz -C /root/bin/buildlang
+ENV PATH="/root/bin/buildlang:${PATH}"
+
 # VSL main requires the simd module, which V 0.5.2 does not ship.
 ARG VSL=v0.2.0-beta.1
 RUN v install "https://github.com/vlang/vsl@$VSL"

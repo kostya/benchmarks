@@ -9,6 +9,8 @@ V_FLAGS := -prod -no-bounds-checking -prealloc -cflags "-Wno-error=implicit-func
 V_VSL_CBLAS_FLAGS := $(V_FLAGS) -d cblas
 ZIG_FLAGS := -O ReleaseFast
 
+BUILDLANG_FLAGS := $(COMMON_FLAGS) -Wno-pedantic -Wno-unused-function -Wno-unused-variable -Wno-unused-parameter -Wno-sign-compare
+BUILDLANG_BUILD =	buildc --target c -O 3 --superopt -o $@.c $< && gcc $(BUILDLANG_FLAGS) -o $@ $@.c $(LIBNOTIFY_FLAGS) -lm && rm -f $@.c
 C3_BUILD =	c3c compile -O5 --safe=no -o $@ $^
 CLANG_BUILD =		clang $(CLANG_FLAGS) -std=c23 -o $@ $^ $(LIBNOTIFY_FLAGS)
 CLANG_CPP_BUILD =	clang++ $(CLANG_FLAGS) -std=c++23 -stdlib=libc++ -o $@ $^ $(LIBNOTIFY_FLAGS)

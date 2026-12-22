@@ -1,0 +1,200 @@
+extern "C" {
+    fn notify_with_pid(p: *const u8);
+    fn notify(p: *const u8);
+    fn malloc(n: usize) -> *mut u8;
+    fn free(p: *mut u8);
+    fn putchar(ch: i32) -> i32;
+}
+
+fn send_notify(msg: str, with_pid: bool) ~ Foreign {
+    let n: usize = msg.len();
+    let p: *mut u8 = unsafe { malloc(n + 1) };
+    let buf = unsafe { slice::from_raw_parts_mut(p, n + 1) };
+    let mut i: usize = 0;
+    for c in msg.chars() {
+        buf[i] = c as u8;
+        i = i + 1;
+    }
+    buf[n] = 0 as u8;
+    if with_pid {
+        unsafe { notify_with_pid(p as *const u8) };
+    } else {
+        unsafe { notify(p as *const u8) };
+    }
+    unsafe { free(p) };
+}
+
+struct Op {
+    kind: i32,
+    val: i32,
+    loop_idx: usize,
+}
+
+struct Printer {
+    quiet: bool,
+    sum1: i32,
+    sum2: i32,
+}
+
+fn printer_new(quiet: bool) -> Printer {
+    Printer { quiet: quiet, sum1: 0, sum2: 0 }
+}
+
+fn printer_print(p: &mut Printer, n: i32) ~ Foreign {
+    if p.quiet {
+        p.sum1 = (p.sum1 + n) % 255;
+        p.sum2 = (p.sum2 + p.sum1) % 255;
+    } else {
+        unsafe { putchar(n) };
+    }
+}
+
+fn printer_checksum(p: &Printer) -> i32 {
+    (p.sum2 << 8) | p.sum1
+}
+
+struct Tape {
+    pos: usize,
+    cells: Vec<i32>,
+}
+
+fn tape_new() -> Tape {
+    let mut cells: Vec<i32> = Vec::new();
+    cells.push(0);
+    Tape { pos: 0, cells: cells }
+}
+
+fn tape_get(t: &Tape) -> i32 {
+    t.cells[t.pos]
+}
+
+fn tape_inc(t: &mut Tape, x: i32) {
+    t.cells[t.pos] = t.cells[t.pos] + x;
+}
+
+fn tape_prev(t: &mut Tape) {
+    t.pos = t.pos - 1;
+}
+
+fn tape_next(t: &mut Tape) {
+    t.pos = t.pos + 1;
+    if t.pos >= t.cells.len() {
+        let grow: usize = t.cells.len() * 2;
+        let mut i: usize = 0;
+        while i < grow {
+            t.cells.push(0);
+            i = i + 1;
+        }
+    }
+}
+
+fn parse_block(code: &Vec<u8>, pos: &mut usize, loops: &mut Vec<Vec<Op>>) -> usize {
+    let mut ops: Vec<Op> = Vec::new();
+    while *pos < code.len() {
+        let ch: u8 = code[*pos];
+        *pos = *pos + 1;
+        if ch == (43 as u8) {
+            ops.push(Op { kind: 0, val: 1, loop_idx: 0 });
+        } else if ch == (45 as u8) {
+            ops.push(Op { kind: 0, val: -1, loop_idx: 0 });
+        } else if ch == (62 as u8) {
+            ops.push(Op { kind: 2, val: 0, loop_idx: 0 });
+        } else if ch == (60 as u8) {
+            ops.push(Op { kind: 1, val: 0, loop_idx: 0 });
+        } else if ch == (46 as u8) {
+            ops.push(Op { kind: 4, val: 0, loop_idx: 0 });
+        } else if ch == (91 as u8) {
+            let child: usize = parse_block(code, pos, loops);
+            ops.push(Op { kind: 3, val: 0, loop_idx: child });
+        } else if ch == (93 as u8) {
+            let idx: usize = loops.len();
+            loops.push(ops);
+            return idx;
+        }
+    }
+    let idx: usize = loops.len();
+    loops.push(ops);
+    idx
+}
+
+fn exec_block(block_idx: usize, loops: &Vec<Vec<Op>>, tape: &mut Tape, printer: &mut Printer) ~ Foreign {
+    let n: usize = loops[block_idx].len();
+    let mut i: usize = 0;
+    while i < n {
+        let kind: i32 = loops[block_idx][i].kind;
+        if kind == 0 {
+            tape_inc(tape, loops[block_idx][i].val);
+        } else if kind == 1 {
+            tape_prev(tape);
+        } else if kind == 2 {
+            tape_next(tape);
+        } else if kind == 3 {
+            let child_idx: usize = loops[block_idx][i].loop_idx;
+            while tape_get(tape) > 0 {
+                exec_block(child_idx, loops, tape, printer);
+            }
+        } else if kind == 4 {
+            printer_print(printer, tape_get(tape));
+        }
+        i = i + 1;
+    }
+}
+
+fn run_program(code: &Vec<u8>, printer: &mut Printer) ~ Foreign {
+    let mut loops: Vec<Vec<Op>> = Vec::new();
+    let mut pos: usize = 0;
+    let root: usize = parse_block(code, &mut pos, &mut loops);
+    let mut tape: Tape = tape_new();
+    exec_block(root, &loops, &mut tape, printer);
+}
+
+fn str_to_bytes(s: str) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    for c in s.chars() {
+        out.push(c as u8);
+    }
+    out
+}
+
+fn verify() ~ Console + Process + Foreign {
+    let hello_bf: Vec<u8> = str_to_bytes(
+        "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
+    );
+    let mut p_left: Printer = printer_new(true);
+    run_program(&hello_bf, &mut p_left);
+    let left: i32 = printer_checksum(&p_left);
+
+    let mut p_right: Printer = printer_new(true);
+    let expected: Vec<u8> = str_to_bytes("Hello World!\n");
+    let mut i: usize = 0;
+    while i < expected.len() {
+        printer_print(&mut p_right, expected[i] as i32);
+        i = i + 1;
+    }
+    let right: i32 = printer_checksum(&p_right);
+
+    if left != right {
+        eprintln!("{} != {}", left, right);
+        process_exit(1);
+    }
+}
+
+fn main() ~ Console + Environment + FileSystem + Process + Foreign {
+    verify();
+    if args_count() < 2 {
+        eprintln!("Expected filename argument");
+        process_exit(1);
+    }
+    let filename: str = args_get(1);
+    let code: Vec<u8> = read_file_bytes(filename);
+    let quiet: bool = getenv("QUIET").len() > 0;
+    let mut printer: Printer = printer_new(quiet);
+
+    send_notify("BuildLang", true);
+    run_program(&code, &mut printer);
+    send_notify("stop", false);
+
+    if printer.quiet {
+        println!("Output checksum: {}", printer_checksum(&printer));
+    }
+}

@@ -11,7 +11,8 @@ executables := \
 	target/primes_zig \
 	target/primes_nim_clang \
 	target/primes_nim_gcc \
-	$(GO_TARGETS)
+	$(GO_TARGETS) \
+	target/primes_bld
 
 artifacts := $(executables) \
 	target/Primes.class
@@ -68,6 +69,9 @@ target/primes_nim_clang: primes.nim | target
 
 target/primes_nim_gcc: primes.nim | target
 	$(NIM_GCC_BUILD)
+
+target/primes_bld: primes.bld | target libnotify
+	$(BUILDLANG_BUILD)
 # Run
 
 .PHONY: run
